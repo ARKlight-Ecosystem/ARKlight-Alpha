@@ -17,7 +17,7 @@ Motto: **Write Once, Compile Everywhere**
 
 
 
-[![PyPI](https://img.shields.io/pypi/v/arklight?style=flat-square&logo=pypi&logoColor=white)](https://pypi.org/project/arklight/)
+[![Version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2FARKlight-Ecosystem%2FARKlight-Alpha%2Fmain%2Fpyproject.toml&query=%24.project.version&style=flat-square&logo=pypi&logoColor=white&label=version)](https://github.com/ARKlight-Ecosystem/ARKlight-Alpha/blob/main/pyproject.toml)
 [![Python](https://img.shields.io/badge/python-%3E%3D3.10-3776AB?style=flat-square&logo=python&logoColor=white)](https://pypi.org/project/arklight/)
 [![Website](https://img.shields.io/website?url=https%3A%2F%2Farklight.arklight-compiler.workers.dev%2F&style=flat-square&label=website)](https://arklight.arklight-compiler.workers.dev/)
 [![GitHub Stars](https://img.shields.io/github/stars/ARKlight-Ecosystem/ARKlight-Alpha?style=flat-square&logo=github)](https://github.com/ARKlight-Ecosystem/ARKlight-Alpha)
