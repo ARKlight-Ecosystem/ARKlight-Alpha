@@ -34,10 +34,11 @@ sudo apt install arklight-installer
 This installs `arklight` on Debian-based Linux systems and registers
 the APT source, so future updates are a plain `sudo apt update`.
 
-Already on a git checkout or editable (`pip install -e .`) install?
-`arklight --upgrade-alpha` switches it over in place -- see
-[`CLI-REFERENCE.md`](CLI-REFERENCE.md) for what that does and when to
-reach for it instead.
+Want to try alpha without touching this install? `arklight
+--upgrade-alpha` sets up a separate `./ARKlight-Alpha` checkout and its
+own isolated `./ARKlight-Alpha-venv` virtualenv alongside it -- see
+[`CLI-REFERENCE.md`](CLI-REFERENCE.md) for exactly what it does and
+when to reach for it instead.
 
 ## Example
 
