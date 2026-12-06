@@ -1,0 +1,27 @@
+version: 2
+updates:
+  # arklight itself has no runtime dependencies (see pyproject.toml --
+  # no [project.dependencies] at all), so this has nothing to bump
+  # today beyond the setuptools>=68.0 build-system pin. Kept anyway:
+  # the moment a real dependency is added, it's covered from day one
+  # instead of silently drifting unwatched.
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "deps"
+
+  # Actions across ci-smoke.yml and publish.yml: checkout,
+  # setup-python, upload/download-artifact, dorny/test-reporter, and
+  # pypa/gh-action-pypi-publish -- the one with the actual PyPI
+  # trusted-publishing credential. That last one is the highest-value
+  # target in this repo's whole CI surface: compromise it and you can
+  # push a malicious `arklight` release to real PyPI users, not just
+  # tamper with this repo's own CI run.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
