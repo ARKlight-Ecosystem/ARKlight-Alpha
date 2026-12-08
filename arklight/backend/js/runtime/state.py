@@ -147,7 +147,7 @@ a media query the browser can't parse, or a very old browser lacking
 `matchMedia` entirely, means this key just never updates on its own,
 never a page-breaking error.
 
-`v0.064` (docs/Proposals/URL-STATE-AS-PRIMITIVE-PROPOSAL.md, `docs/
+`v0.064` (docs/Foundational/DESIGN-NOTES.md, "URL state as a primitive", `docs/
 version history/v0.064.md`): `initState()` also reads a sibling
 `data-ark-query` attribute (`IRPage.query`, same marker/`<body>`-
 attribute duality again) -- `[name, param, type_tag, history_mode]`
