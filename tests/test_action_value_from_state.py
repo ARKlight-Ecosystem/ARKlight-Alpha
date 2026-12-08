@@ -237,7 +237,10 @@ def test_repeat_template_reading_undeclared_state_raises():
 
 def test_registry_opts_in_only_set_and_append_value():
     opted_in = {name: spec.state_args for name, spec in ACTION_REGISTRY.items() if spec.state_args}
-    assert opted_in == {"set": ("value",), "append": ("value",)}
+    # `fetch_json` (docs/Proposals/FETCH-HTTP-AS-PRIMITIVE-PROPOSAL.md,
+    # stage 2) opted in with `state_args=("url",)` alongside `set`/`append`
+    # -- see arklight/ir/schema.py's ACTION_REGISTRY entry for why.
+    assert opted_in == {"set": ("value",), "append": ("value",), "fetch_json": ("url",)}
 
 
 # ---------------------------------------------------------------------------
@@ -423,3 +426,4 @@ def test_node_click_interceptor_resolves_state_marker_and_leaves_literals_alone(
     lines = _run_node(script).splitlines()
     assert json.loads(lines[0]) == ["buy milk", "walk dog", "literal"]
     assert json.loads(lines[1]) == {"nested": True}  # plain objects without the marker pass through
+    
