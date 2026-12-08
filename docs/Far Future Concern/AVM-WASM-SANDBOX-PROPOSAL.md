@@ -425,7 +425,7 @@ Following the three-step process in `EXPERIMENTAL-APIS.md`:
 
 On filing, the same change touches:
 
-1. This file, `docs/Proposals/AVM-WASM-SANDBOX-PROPOSAL.md`, with its Status line.
+1. This file, `docs/Far Future Concern/AVM-WASM-SANDBOX-PROPOSAL.md`, with its Status line.
 2. Its row in `docs/Proposals/README.md`'s Index.
 3. Its row in `docs/README.md`'s Folder Guide for `docs/Proposals/`.
 4. If accepted: `docs/Implementation/AVM-ADDENDUM.md`, its rows in
@@ -475,3 +475,4 @@ External claims rest on these; repo claims rest on the files named inline.
   (https://snyk.io/blog/node-gyp-supply-chain-compromise-self-propagating-npm-worm-binding-gyp/).
 - npm registry CORS and `dist.integrity`: verified directly against
   `registry.npmjs.org` while drafting; see section 6.
+  
