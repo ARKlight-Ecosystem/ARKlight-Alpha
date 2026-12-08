@@ -41,7 +41,7 @@ claims about ARKlight were re-checked against `alpha` @ `5a15ebb`
 > **Update 2026-09-21: Accepted, staged as a four-rung ladder.** The
 > maintainer has now accepted Rei the language as written, superseding
 > the "Not accepted as written" status above. Staged in
-> [`docs/Implementation/REI-LANGUAGE-ADDENDUM.md`](../Implementation/ERINA-LANGUAGE-ADDENDUM.md)
+> [`docs/Implementation/ERINA-LANGUAGE-ADDENDUM.md`](../Implementation/ERINA-LANGUAGE-ADDENDUM.md)
 > (renamed to `ERINA-LANGUAGE-ADDENDUM.md`; see the third Update block
 > below) as `v0.081`-`v0.084` (the Compute stage, formerly Stage 3, is
 > unscheduled and holds no version slot -- still blocked on Open
