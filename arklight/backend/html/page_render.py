@@ -591,7 +591,7 @@ def _render_page(
         if page.media:
             media_json = escape(json.dumps(page.media), quote=True)
             media_attr = f' data-ark-media="{media_json}"'
-        # `v0.064` (docs/Proposals/URL-STATE-AS-PRIMITIVE-PROPOSAL.md):
+        # `v0.064` (docs/Foundational/DESIGN-NOTES.md, "URL state as a primitive"):
         # `page.query` rides along as its own `data-ark-query`
         # attribute, same reasoning as `data-ark-media` above --
         # `[name, param, type_tag, history_mode]` tuples, no value of
@@ -666,3 +666,4 @@ def _render_page(
         "</body>\n"
         "</html>\n"
     )
+    
