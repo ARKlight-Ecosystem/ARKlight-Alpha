@@ -967,6 +967,7 @@ def build_website_ir(
     raw_postprocessors: list | None = None,
     strict_csp: bool = True,
     trusted_script_origins: list | None = None,
+    trusted_fetch_origins: list | None = None,
     devtools_console_reminder: bool = True,
     provider: ProviderDeclaration | None = None,
     author: str | None = None,
@@ -1021,6 +1022,19 @@ def build_website_ir(
     not "unchanged output for existing callers" -- see `WebsiteIR.
     strict_csp`'s own comment for why.
 
+    `trusted_fetch_origins` is `Site(trusted_fetch_origins=[...])`'s
+    straight passthrough (EXPERIMENTAL,
+    docs/Proposals/FETCH-HTTP-AS-PRIMITIVE-PROPOSAL.md, stage 2) -- the
+    build-time half of the `Action.fetch_json(...)` trust check. It's
+    threaded down into `_ark_node_to_ir_node`'s tree walk (as a tuple,
+    for the comparison in that function) and also folded into
+    `WebsiteIR.trusted_fetch_origins` unchanged, the same "validated by
+    `Site.__init__`, nothing left to check here" shape
+    `trusted_script_origins` already has. Defaults to `None` (no
+    cross-origin fetch targets trusted), so a literal, non-same-origin
+    `url=` is rejected unless this is passed -- see
+    `_ark_node_to_ir_node`'s own comment for that check.
+
     `devtools_console_reminder` is the CLI's `arklight.config.py`
     (`CONFIG = {"experimental": {"devtools_console_reminder": ...}}`)
     override passthrough -- see `WebsiteIR.devtools_console_reminder`'s
@@ -1072,7 +1086,12 @@ def build_website_ir(
         ir_pages.append(
             IRPage(
                 route=route,
-                root=_ark_node_to_ir_node(root_page, collector=collector, on_warning=on_warning),
+                root=_ark_node_to_ir_node(
+                    root_page,
+                    collector=collector,
+                    on_warning=on_warning,
+                    trusted_fetch_origins=tuple(trusted_fetch_origins) if trusted_fetch_origins else (),
+                ),
                 state=state,
                 computed=computed,
                 computed_initial=computed_initial,
@@ -1105,6 +1124,8 @@ def build_website_ir(
         raw_postprocessors=list(raw_postprocessors) if raw_postprocessors else [],
         strict_csp=strict_csp,
         trusted_script_origins=list(trusted_script_origins) if trusted_script_origins else [],
+        trusted_fetch_origins=list(trusted_fetch_origins) if trusted_fetch_origins else [],
+        uses_fetch_json=collector.uses_fetch_json,
         devtools_console_reminder=devtools_console_reminder,
         provider=provider,
         author=author,

@@ -483,6 +483,14 @@ def compile_site_file(
         # default" shape as `css_var_overrides`/`lang` above.
         strict_csp=site.strict_csp if strict_csp_override is None else strict_csp_override,
         trusted_script_origins=site.trusted_script_origins,
+        # EXPERIMENTAL (docs/Proposals/FETCH-HTTP-AS-PRIMITIVE-PROPOSAL.md):
+        # straight passthrough, same shape as `trusted_script_origins`
+        # just above -- `Site.__init__` already validated this list
+        # (arklight/api.py), nothing left to check here. Without this,
+        # `Site(trusted_fetch_origins=[...])` was silently never reaching
+        # `build_website_ir`, so every cross-origin `Action.fetch_json`
+        # url= was rejected regardless of what the site listed.
+        trusted_fetch_origins=site.trusted_fetch_origins,
         devtools_console_reminder=devtools_console_reminder,
         # `Provider` stage 2 of 6 (`v0.066`): straight passthrough, same
         # shape as `app_shell`/`raw_postprocessors` above -- already
