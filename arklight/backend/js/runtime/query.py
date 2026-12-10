@@ -1,6 +1,7 @@
 """
 `wireQuerySync`: `v0.064` (docs/Proposals/URL-STATE-AS-PRIMITIVE-
-PROPOSAL.md, `docs/version history/v0.064.md`) -- the back/forward
+PROPOSAL.md [retired -- graduated to docs/Foundational/DESIGN-NOTES.md],
+`docs/version history/v0.064.md`) -- the back/forward
 half of `State(..., query=...)` (`arklight.api.State`).
 
 Per the proposal's §3.5: nothing in ARKlight's shipped runtime

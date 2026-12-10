@@ -118,7 +118,8 @@ Checks performed:
     `Computed(...)` declared on the same page; its children are ordinary content, validated the
     same way any other component's children are.
 17. `State(..., query="...")` (`v0.064`, `docs/Proposals/
-    URL-STATE-AS-PRIMITIVE-PROPOSAL.md`), if present, must be a legal
+    URL-STATE-AS-PRIMITIVE-PROPOSAL.md` [retired -- graduated to
+    `docs/Foundational/DESIGN-NOTES.md`]), if present, must be a legal
     query-parameter key (`_LEGAL_QUERY_KEY_RE`). `State(...,
     history="...")`, if present, must be a known mode
     (`arklight.ir.schema.KNOWN_QUERY_HISTORY_MODES`) and requires

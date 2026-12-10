@@ -680,7 +680,8 @@ def State(
     behavior for existing `State(...)` calls.
 
     `query="page"` (`v0.064`, `docs/Proposals/URL-STATE-AS-PRIMITIVE-
-    PROPOSAL.md`) opts this key into two-way URL query-parameter
+    PROPOSAL.md` [retired -- graduated to `docs/Foundational/DESIGN-NOTES.md`])
+    opts this key into two-way URL query-parameter
     syncing, the primitive this project previously had no authored
     answer for at all:
 
