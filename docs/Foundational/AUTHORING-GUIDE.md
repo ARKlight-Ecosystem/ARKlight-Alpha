@@ -11,7 +11,7 @@
 The full public component/behavior/state API reference: routing, head
 metadata, layout, styling, behaviors, the component vocabulary,
 `Provider` (external-service declarations), the ARK Bundle format, and
-`arklight.config.py`. The root [`README.md`](../../README.md) keeps
+`arklight.config.toml`. The root [`README.md`](../../README.md) keeps
 only the quickstart example and points here, via its Documentation
 section, for everything else.
 
@@ -827,7 +827,7 @@ See [`DESIGN-NOTES.md`](DESIGN-NOTES.md) ("v0.036: ARK
 Bundle spec v1" and "v0.037: sealed bundles") for the full byte layout,
 packing algorithm, cipher construction, and known caveats.
 
-## Configuration (`arklight.config.py`)
+## Configuration (`arklight.config.toml`)
 
 Optional, project-level settings that don't belong on the `Site(...)`
 call because they're about how you work with a project locally, not
@@ -835,9 +835,48 @@ part of the compiled site itself -- six sections today
 (`live_streaming`, `android`, `desktop`, `experimental`, `csp`, `rei`;
 see `arklight/config.py`).
 
-Create a file named `arklight.config.py` next to your site's entry
-file (same directory as `site.py`), containing a single top-level
-`CONFIG` dict:
+Create a file named `arklight.config.toml` next to your site's entry
+file (same directory as `site.py`):
+
+```toml
+# arklight.config.toml
+[live_streaming]
+host = "127.0.0.1"
+port = 8347
+```
+
+- **Entirely optional.** No `arklight.config.toml` (or legacy
+  `arklight.config.py`, below) in the entry file's directory -> every
+  section falls back to its built-in default, exactly as if the file
+  were `{}`.
+- **Not searched up the directory tree.** A project's config lives
+  directly next to its `site.py`, not somewhere an ancestor directory
+  has to be searched for -- keeps "which config applies" unambiguous.
+- **Plain data, never executed.** Parsed by the stdlib's read-only
+  TOML reader -- there is no `exec` anywhere on this path, unlike a
+  site file. A config file can misconfigure a build; it can't run
+  code just by being loaded. This matters anywhere a config file might
+  come from somewhere slightly less trusted than the site file itself
+  (a theme's install step, a CI job building a fork's PR, a
+  collaborator in a monorepo) -- see `arklight/config.py`'s module
+  docstring for the full reasoning.
+- **Fails loudly if present but broken.** Invalid TOML raises a clear
+  error at load time rather than silently falling back to defaults --
+  a typo'd setting should never look like it's taking effect when it
+  isn't. A config file over 1 MB is also rejected outright (a project
+  config is always small; anything that size is a mistake, not a real
+  config).
+- **Forward-compatible by section.** Each top-level key
+  (`live_streaming`, `android`, `desktop`, `experimental`, `csp`, `rei`
+  today) is owned by whichever part of ARKlight reads it; a section
+  this version of ARKlight doesn't know about yet is preserved as-is
+  rather than rejected, so a config file written against a newer
+  ARKlight still loads on an older one.
+
+### Legacy `arklight.config.py`
+
+Before `arklight.config.toml` existed, the same settings lived in a
+plain Python file defining a top-level `CONFIG` dict:
 
 ```python
 # arklight.config.py
@@ -849,26 +888,14 @@ CONFIG = {
 }
 ```
 
-- **Entirely optional.** No `arklight.config.py` in the entry file's
-  directory -> every section falls back to its built-in default,
-  exactly as if the file were `{}`.
-- **Not searched up the directory tree.** A project's config lives
-  directly next to its `site.py`, not somewhere an ancestor directory
-  has to be searched for -- keeps "which config applies" unambiguous.
-- **Loaded the same way a site file is** -- a plain `exec` of the
-  file's source in its own namespace. A project's config file is
-  exactly as trusted as its site file already is; this introduces no
-  new trust boundary.
-- **Fails loudly if present but broken.** A syntax error, a missing
-  `CONFIG`, or a `CONFIG` that isn't a dict raises a clear error at
-  load time rather than silently falling back to defaults -- a typo'd
-  setting should never look like it's taking effect when it isn't.
-- **Forward-compatible by section.** Each top-level key in `CONFIG`
-  (`live_streaming`, `android`, `desktop`, `experimental`, `csp`, `rei`
-  today) is owned by whichever part of ARKlight
-  reads it; a section this version of ARKlight doesn't know about yet
-  is preserved as-is rather than rejected, so a config file written
-  against a newer ARKlight still loads on an older one.
+Still read if no `arklight.config.toml` is present -- existing
+projects keep working unchanged -- but new projects should prefer
+`.toml`. Unlike the TOML config, this file is loaded the same way a
+site file is (a plain `exec` of its source), so it's exactly as
+trusted as the site file itself: no new trust boundary, but also none
+of the hardening above. **Having both files present at once is an
+error**, not a silent pick-one -- which file is "the" config
+shouldn't depend on which loader happens to look first.
 
 See `arklight/config.py` for the loader itself and each section's
 own reading code (`arklight.cli.android`, `arklight.cli.desktop`,

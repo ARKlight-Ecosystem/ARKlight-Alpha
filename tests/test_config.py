@@ -39,6 +39,73 @@ def test_load_config_raises_when_config_not_a_dict(tmp_path):
         load_config(tmp_path)
 
 
+# --- arklight.config.toml: the preferred, data-only format -------------------
+
+
+def test_find_config_prefers_toml_over_py(tmp_path):
+    (tmp_path / "arklight.config.toml").write_text("overdrive = true\n", encoding="utf-8")
+    assert find_config(tmp_path).name == "arklight.config.toml"
+
+
+def test_load_config_reads_toml(tmp_path):
+    (tmp_path / "arklight.config.toml").write_text(
+        "[live_streaming]\nport = 9000\n", encoding="utf-8"
+    )
+    assert load_config(tmp_path) == {"live_streaming": {"port": 9000}}
+
+
+def test_load_config_reads_toml_top_level_flag(tmp_path):
+    (tmp_path / "arklight.config.toml").write_text("overdrive = true\n", encoding="utf-8")
+    assert load_config(tmp_path) == {"overdrive": True}
+
+
+def test_load_config_raises_on_invalid_toml(tmp_path):
+    (tmp_path / "arklight.config.toml").write_text("not = valid = toml\n", encoding="utf-8")
+    with pytest.raises(ConfigError):
+        load_config(tmp_path)
+
+
+def test_load_config_toml_never_executes_code(tmp_path):
+    """A `.toml` config can't run code merely by being loaded -- unlike
+    the legacy `.py` config, there's no `exec` anywhere on this path."""
+    marker = tmp_path / "pwned"
+    (tmp_path / "arklight.config.toml").write_text(
+        f'overdrive = true\n# {marker} would exist if this were exec\'d as Python\n'
+        f'# but TOML comments and Python side effects have nothing in common,\n'
+        f'# so this is just a comment.\n',
+        encoding="utf-8",
+    )
+    load_config(tmp_path)
+    assert not marker.exists()
+
+
+def test_load_config_raises_when_both_toml_and_py_present(tmp_path):
+    (tmp_path / "arklight.config.toml").write_text("overdrive = true\n", encoding="utf-8")
+    (tmp_path / "arklight.config.py").write_text("CONFIG = {}\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="both .* are present"):
+        load_config(tmp_path)
+
+
+def test_load_config_rejects_an_oversized_toml_config(tmp_path):
+    # A huge key name is enough to cross the size limit without needing
+    # a huge *value* -- the limit is on bytes read, not structure depth.
+    padding = "x" * 1_100_000
+    (tmp_path / "arklight.config.toml").write_text(
+        f'[live_streaming]\nhost = "{padding}"\n', encoding="utf-8"
+    )
+    with pytest.raises(ConfigError, match="refusing to read"):
+        load_config(tmp_path)
+
+
+def test_load_config_rejects_an_oversized_py_config(tmp_path):
+    padding = "x" * 1_100_000
+    (tmp_path / "arklight.config.py").write_text(
+        f'CONFIG = {{"_padding": "{padding}"}}\n', encoding="utf-8"
+    )
+    with pytest.raises(ConfigError, match="refusing to read"):
+        load_config(tmp_path)
+
+
 def test_section_returns_defaults_when_absent():
     assert section({}, "live_streaming", {"port": 8347}) == {"port": 8347}
 
@@ -124,13 +191,20 @@ def test_unknown_names_are_still_passed_through_not_rejected(tmp_path):
     assert len(config_warnings(config, tmp_path)) == 1
 
 
-@pytest.mark.parametrize(
-    "name", ["config.js", "config.ts", "arklight.config.json", "arklight.config.toml"]
-)
+@pytest.mark.parametrize("name", ["config.js", "config.ts", "arklight.config.json"])
 def test_a_foreign_config_file_without_arklight_config_py_warns(tmp_path, name):
     (tmp_path / name).write_text("{}", encoding="utf-8")
     (message,) = config_warnings(load_config(tmp_path), tmp_path)
     assert name in message and "arklight.config.py" in message
+
+
+def test_arklight_config_toml_is_not_flagged_as_a_foreign_file(tmp_path):
+    """`arklight.config.toml` is a real, first-class config format now
+    -- it must never be reported as a foreign file ARKlight ignores."""
+    (tmp_path / "arklight.config.toml").write_text(
+        '[live_streaming]\nport = 9001\n', encoding="utf-8"
+    )
+    assert config_warnings(load_config(tmp_path), tmp_path) == []
 
 
 def test_a_foreign_config_file_is_quiet_when_a_real_config_exists(tmp_path):

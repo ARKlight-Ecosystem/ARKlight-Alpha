@@ -1,5 +1,6 @@
 """
-ARKlight project config -- `arklight.config.py`.
+ARKlight project config -- `arklight.config.toml` (preferred) or the
+legacy `arklight.config.py`.
 
 Deliberately small right now: the only consumer that needs anything
 from a project-level config file is the live-streaming dev server
@@ -12,24 +13,48 @@ reads today, with a `known_keys` set future subsystems extend --
 adding a new top-level key is a one-line addition to `_SCHEMA` plus
 whatever module reads it, not a rewrite of this loader.
 
-Config file format: a plain Python file, `arklight.config.py`, sitting
-next to the site's entry file (same directory as `site.py`), containing
-a single top-level dict:
+Config file format: a TOML file, `arklight.config.toml`, sitting next
+to the site's entry file (same directory as `site.py`), with each
+known section as a table:
 
-    # arklight.config.py
-    CONFIG = {
-        "live_streaming": {
-            "host": "127.0.0.1",
-            "port": 8347,
-        },
-    }
+    # arklight.config.toml
+    overdrive = false
 
-Loaded the same way `arklight.parser.loader` loads a site file (a
-plain `exec` of the file's source in its own namespace) -- a project's
-config file is exactly as trusted as its site file already is, so this
-introduces no new trust boundary. Entirely optional: a project with no
-`arklight.config.py` gets `{}` back, and every reader here treats a
-missing key as "use the built-in default."
+    [live_streaming]
+    host = "127.0.0.1"
+    port = 8347
+
+Parsed with the stdlib's read-only `tomllib` -- plain data in, plain
+data out, nothing here ever executes a byte of the config file. That's
+a deliberate security boundary, not an incidental format choice: a
+`site.py` has to be executable Python (that's what "a Python-first
+compiler" means -- see `arklight.parser.loader`), but a *config* file
+has no comparable reason to be. Before this, `arklight.config.py` was
+`exec`'d through the exact same front door as a site file, which meant
+anything that could drop a file next to `site.py` -- a build step
+pulling in a theme, a CI job checking out a PR from a fork, a
+less-trusted collaborator in a monorepo -- could run arbitrary code
+merely by placing a config file there, with no corresponding need for
+that file to *do* anything beyond set a handful of known keys. TOML
+closes that specific gap: a config file can misconfigure a build, it
+can no longer run shell commands, read secrets, or spawn a reverse
+shell when the build tool merely looks for its config.
+
+`arklight.config.py` -- a plain Python file defining `CONFIG =
+{...}` -- is still read when no `.toml` config is present, for
+projects that already have one. It is loaded the same way
+`arklight.parser.loader` loads a site file (a plain `exec` of the
+file's source in its own namespace), so it remains exactly as trusted
+as the site file itself, with all the same caveats as above; new
+projects should prefer `.toml`. Both files present at once is treated
+as an error rather than silently picking one, since that ambiguity is
+itself the kind of thing a less-trusted contributor could exploit
+(shipping a `.toml` an author reviews casually alongside a `.py` that
+actually runs).
+
+Entirely optional: a project with neither config file gets `{}` back,
+and every reader here treats a missing key as "use the built-in
+default."
 """
 
 from __future__ import annotations
@@ -37,10 +62,22 @@ from __future__ import annotations
 import difflib
 import math
 import sys
+import tomllib
 from pathlib import Path
 from typing import Any, Iterable, TextIO
 
 CONFIG_FILENAME = "arklight.config.py"
+CONFIG_TOML_FILENAME = "arklight.config.toml"
+
+# A project config lists a handful of ports, app names and feature
+# toggles -- it is never legitimately large. A multi-megabyte config
+# file is a sign something is wrong (a generated file pointed at the
+# wrong path, a corrupt checkout, or a file crafted to waste a build's
+# time reading and parsing it) well before it's a sign of a real,
+# intentional config, so both loaders refuse to read past this limit
+# rather than letting `read_text`/`tomllib.load` buffer an unbounded
+# file into memory first and fail (or succeed) only afterwards.
+_MAX_CONFIG_BYTES = 1_000_000
 
 # Top-level keys this branch understands, and which section owns each
 # one. Kept flat and small on purpose -- see module docstring. A
@@ -149,12 +186,14 @@ _KNOWN_KEYS: dict[str, frozenset[str]] = {
 
 # Config files a developer coming from the JS world would reasonably
 # create next to site.py, expecting ARKlight to read one of them. It
-# reads exactly one file, `arklight.config.py` -- see `find_config`.
+# reads exactly `arklight.config.toml` or `arklight.config.py` -- see
+# `find_config`. (`arklight.config.toml` used to live in this list
+# before ARKlight itself understood that filename -- it's a real,
+# first-class config format now, not a foreign one.)
 _FOREIGN_CONFIG_NAMES = (
     "arklight.config.json",
     "arklight.config.js",
     "arklight.config.ts",
-    "arklight.config.toml",
     "config.js",
     "config.ts",
 )
@@ -177,20 +216,71 @@ class ConfigError(Exception):
     file, or its `CONFIG` isn't a dict)."""
 
 
-def find_config(start_dir: str | Path) -> Path | None:
-    """Look for `arklight.config.py` directly inside `start_dir` (the
-    directory containing the site's entry file). Does not search
-    parent directories -- a project's config lives next to its
-    `site.py`, not somewhere ancestor directories have to be searched
-    for, which keeps "which config applies" unambiguous.
+def _find_config_paths(start_dir: str | Path) -> tuple[Path | None, Path | None]:
+    """Return `(toml_path, py_path)` for `start_dir`, each `None` if
+    that particular file isn't present. Does not search parent
+    directories -- a project's config lives next to its `site.py`, not
+    somewhere ancestor directories have to be searched for, which keeps
+    "which config applies" unambiguous.
     """
-    candidate = Path(start_dir) / CONFIG_FILENAME
-    return candidate if candidate.is_file() else None
+    base = Path(start_dir)
+    toml_path = base / CONFIG_TOML_FILENAME
+    py_path = base / CONFIG_FILENAME
+    return (
+        toml_path if toml_path.is_file() else None,
+        py_path if py_path.is_file() else None,
+    )
 
 
-def load_config(start_dir: str | Path) -> dict[str, Any]:
-    """Load and return the `CONFIG` dict from `arklight.config.py` in
-    `start_dir`, or `{}` if no such file exists.
+def find_config(start_dir: str | Path) -> Path | None:
+    """Look for a project config directly inside `start_dir` (the
+    directory containing the site's entry file): `arklight.config.toml`
+    if present, else the legacy `arklight.config.py`, else `None`.
+    """
+    toml_path, py_path = _find_config_paths(start_dir)
+    return toml_path if toml_path is not None else py_path
+
+
+def _check_config_size(path: Path) -> None:
+    try:
+        size = path.stat().st_size
+    except OSError as exc:
+        raise ConfigError(f"{path}: couldn't read config file -- {exc}") from exc
+    if size > _MAX_CONFIG_BYTES:
+        raise ConfigError(
+            f"{path}: refusing to read a {size:,}-byte config file (limit "
+            f"{_MAX_CONFIG_BYTES:,} bytes) -- a project config this large is "
+            f"almost certainly not what you meant to commit."
+        )
+
+
+def _load_toml_config(path: Path) -> dict[str, Any]:
+    """Load `arklight.config.toml`: plain data, parsed by the stdlib's
+    read-only TOML reader -- never executed. See the module docstring
+    for why this is the preferred format.
+    """
+    _check_config_size(path)
+    try:
+        with path.open("rb") as handle:
+            config = tomllib.load(handle)
+    except tomllib.TOMLDecodeError as exc:
+        raise ConfigError(f"{path}: invalid TOML -- {exc}") from exc
+    except OSError as exc:
+        raise ConfigError(f"{path}: failed to read -- {exc}") from exc
+
+    # tomllib's grammar has no bare top-level scalar or array -- a
+    # TOML document is always a table, so `tomllib.load` always hands
+    # back a `dict`. There's no "CONFIG must be a dict" check to make
+    # here the way the legacy Python-config loader needs one.
+    return config
+
+
+def _load_py_config(path: Path) -> dict[str, Any]:
+    """Load the legacy `arklight.config.py`: a plain Python file
+    defining a top-level `CONFIG = {...}` dict, `exec`'d the same way
+    `arklight.parser.loader` loads a site file. See the module
+    docstring for the trust model this implies -- prefer
+    `arklight.config.toml` for a new project.
 
     Raises `ConfigError` if the file exists but is invalid (syntax
     error, missing `CONFIG`, or `CONFIG` isn't a dict) -- a config file
@@ -198,9 +288,7 @@ def load_config(start_dir: str | Path) -> dict[str, Any]:
     fall back to defaults, since that could mask a typo'd setting a
     user thinks is taking effect.
     """
-    path = find_config(start_dir)
-    if path is None:
-        return {}
+    _check_config_size(path)
 
     # Imported here, not at module level: the loader pulls in the whole
     # compiler front end, which nothing else in this module needs.
@@ -233,6 +321,36 @@ def load_config(start_dir: str | Path) -> dict[str, Any]:
         raise ConfigError(f"{path}: `CONFIG` must be a dict, got {type(config).__name__}")
 
     return config
+
+
+def load_config(start_dir: str | Path) -> dict[str, Any]:
+    """Load and return the project's `CONFIG` dict: from
+    `arklight.config.toml` if present, else the legacy
+    `arklight.config.py`, else `{}` if neither file exists.
+
+    Raises `ConfigError` if both files are present at once (ambiguous
+    -- which one is "the" config shouldn't depend on which loader
+    happens to look first), or if the one file present is invalid.
+    """
+    toml_path, py_path = _find_config_paths(start_dir)
+
+    if toml_path is not None and py_path is not None:
+        raise ConfigError(
+            f"{Path(start_dir)}: both {CONFIG_TOML_FILENAME} and "
+            f"{CONFIG_FILENAME} are present -- ARKlight reads exactly one "
+            f"project config. Keep {CONFIG_TOML_FILENAME} (plain data, no "
+            f"code execution) and remove the other, or remove "
+            f"{CONFIG_TOML_FILENAME} if {CONFIG_FILENAME} is the one you "
+            f"still need."
+        )
+
+    if toml_path is not None:
+        return _load_toml_config(toml_path)
+
+    if py_path is not None:
+        return _load_py_config(py_path)
+
+    return {}
 
 
 def section(config: dict[str, Any], name: str, defaults: dict[str, Any]) -> dict[str, Any]:
