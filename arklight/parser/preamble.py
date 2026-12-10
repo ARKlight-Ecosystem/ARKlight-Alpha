@@ -189,12 +189,10 @@ _ACC_PREFIX = "acc."
 # with `includes_markdown_authoring`, not by inspecting `bindings`.
 _MARKDOWN_LABEL = "markdown.ARKlight"
 
-# Python 3.12 tokenizes an f-string into FSTRING_START ... FSTRING_END
-# with real NAME tokens inside its `{}`; earlier versions hand back one
-# STRING token. A define must behave the same on both, so names inside
-# any f-string are skipped either way.
-_FSTRING_START = getattr(tokenize, "FSTRING_START", None)
-_FSTRING_END = getattr(tokenize, "FSTRING_END", None)
+# Since Python 3.12, an f-string tokenizes into FSTRING_START ...
+# FSTRING_END with real NAME tokens inside its `{}` (pre-3.12 handed
+# back one STRING token instead). A define must not see those names,
+# so they are skipped by tracking FSTRING_START/FSTRING_END depth.
 
 
 class PreambleError(SyntaxError):
@@ -504,16 +502,15 @@ def normalize_preamble(
 
 def _code_name_tokens(source: str) -> Iterator[tokenize.TokenInfo]:
     """Every NAME token of `source`'s code -- never one inside a
-    string literal, f-strings included, whichever Python this is."""
+    string literal, f-strings included."""
     depth = 0
     for tok in tokenize.generate_tokens(io.StringIO(source).readline):
-        if _FSTRING_START is not None:
-            if tok.type == _FSTRING_START:
-                depth += 1
-                continue
-            if tok.type == _FSTRING_END:
-                depth -= 1
-                continue
+        if tok.type == tokenize.FSTRING_START:
+            depth += 1
+            continue
+        if tok.type == tokenize.FSTRING_END:
+            depth -= 1
+            continue
         if tok.type == tokenize.NAME and depth == 0:
             yield tok
 
