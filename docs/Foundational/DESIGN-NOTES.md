@@ -2094,7 +2094,7 @@ lands here. Behavior and usage live in `AUTHORING-GUIDE.md` and `CLI-REFERENCE.m
 
 ### Design record: search retrieve-doc mode (v0.064)
 
-*Graduated from `docs/Proposals/SEARCH-RETRIEVE-DOC-PROPOSAL.md`, retired in commit `1059df1`; recoverable with `git show 1059df1^:docs/Proposals/SEARCH-RETRIEVE-DOC-PROPOSAL.md`.*
+*Graduated from `docs/Proposals/SEARCH-RETRIEVE-DOC-PROPOSAL.md`, retired in commit `366ace2`; recoverable with `git show 366ace2^:docs/Proposals/SEARCH-RETRIEVE-DOC-PROPOSAL.md`.*
 
 #### Status at graduation
 
@@ -2464,7 +2464,7 @@ refinement, not required for an initial landing -- see §7.
 
 ### Design record: Rei compiler narrator (v0.065)
 
-*Graduated from `docs/Proposals/REI-COMPILER-NARRATOR-PROPOSAL.md`, retired in commit `1059df1`; recoverable with `git show 1059df1^:docs/Proposals/REI-COMPILER-NARRATOR-PROPOSAL.md`.*
+*Graduated from `docs/Proposals/REI-COMPILER-NARRATOR-PROPOSAL.md`, retired in commit `366ace2`; recoverable with `git show 366ace2^:docs/Proposals/REI-COMPILER-NARRATOR-PROPOSAL.md`.*
 
 #### Status at graduation
 
@@ -2753,7 +2753,7 @@ implicit stage 2 of this one.
 
 ### Design record: Bind as an action argument (0.06503)
 
-*Graduated from `docs/Proposals/ACTION-VALUE-FROM-STATE-PROPOSAL.md`, retired in commit `1059df1`; recoverable with `git show 1059df1^:docs/Proposals/ACTION-VALUE-FROM-STATE-PROPOSAL.md`.*
+*Graduated from `docs/Proposals/ACTION-VALUE-FROM-STATE-PROPOSAL.md`, retired in commit `366ace2`; recoverable with `git show 366ace2^:docs/Proposals/ACTION-VALUE-FROM-STATE-PROPOSAL.md`.*
 
 #### Status at graduation
 
@@ -2859,7 +2859,7 @@ jsdom with a full build: add, add again, input cleared, debounced click.
 
 ### Design record: CSP origin injection fix (0.06504)
 
-*Graduated from `docs/Proposals/CSP-TRUSTED-ORIGIN-INJECTION-BUGFIX.md`, retired in commit `1059df1`; recoverable with `git show 1059df1^:docs/Proposals/CSP-TRUSTED-ORIGIN-INJECTION-BUGFIX.md`.*
+*Graduated from `docs/Proposals/CSP-TRUSTED-ORIGIN-INJECTION-BUGFIX.md`, retired in commit `366ace2`; recoverable with `git show 366ace2^:docs/Proposals/CSP-TRUSTED-ORIGIN-INJECTION-BUGFIX.md`.*
 
 #### Status at graduation
 
@@ -2931,7 +2931,7 @@ one-entry-per-shipped-version convention (`docs/version history/`,
 
 ### Design record: component call diagnostics (0.06506)
 
-*Graduated from `docs/Proposals/COMPONENT-CALL-DIAGNOSTICS-PROPOSAL.md`, retired in commit `1059df1`; recoverable with `git show 1059df1^:docs/Proposals/COMPONENT-CALL-DIAGNOSTICS-PROPOSAL.md`.*
+*Graduated from `docs/Proposals/COMPONENT-CALL-DIAGNOSTICS-PROPOSAL.md`, retired in commit `366ace2`; recoverable with `git show 366ace2^:docs/Proposals/COMPONENT-CALL-DIAGNOSTICS-PROPOSAL.md`.*
 
 #### Status at graduation
 
@@ -3061,7 +3061,7 @@ component's `props=`.
 *Graduated from `docs/Proposals/PROVIDER-SDK-PROPOSAL.md`, retired
 alongside `docs/Implementation/PROVIDER-SDK-ADDENDUM.md` in the commit
 that shipped stage 6 of 6; recoverable with
-`git show HEAD~1:docs/Proposals/PROVIDER-SDK-PROPOSAL.md` from this
+`git show 8371c51^:docs/Proposals/PROVIDER-SDK-PROPOSAL.md` from this
 commit's parent.*
 
 #### Status at graduation
@@ -3484,7 +3484,7 @@ bearing, not an edge case.
 
 *Graduated from `docs/Implementation/JS-VOCABULARY-ADDENDUM-v0.070.md`,
 retired once all ten stages shipped; recoverable with
-`git show HEAD~1:docs/Implementation/JS-VOCABULARY-ADDENDUM-v0.070.md`
+`git show 2ef6948^:docs/Implementation/JS-VOCABULARY-ADDENDUM-v0.070.md`
 from this commit's parent.*
 
 #### Status at graduation
@@ -3607,7 +3607,7 @@ Both shipped together as `v0.070`, closing the ladder.
 
 *Graduated from `docs/Implementation/SCRIPT-EXTENSION-SYNTAX-CHECK-BUGFIX.md`,
 retired once the fix was implemented and verified; recoverable with
-`git show HEAD~1:docs/Implementation/SCRIPT-EXTENSION-SYNTAX-CHECK-BUGFIX.md`
+`git show 2ef6948^:docs/Implementation/SCRIPT-EXTENSION-SYNTAX-CHECK-BUGFIX.md`
 from this commit's parent.*
 
 #### Status at graduation
@@ -3794,7 +3794,7 @@ SyntaxError: Unexpected end of input
 
 *Graduated from `docs/Implementation/SEARCH-KNOWLEDGE-STATE-AND-KEYWORDS-ADDENDUM.md`,
 retired once its single stage shipped; recoverable with
-`git show HEAD~1:docs/Implementation/SEARCH-KNOWLEDGE-STATE-AND-KEYWORDS-ADDENDUM.md`
+`git show 2ef6948^:docs/Implementation/SEARCH-KNOWLEDGE-STATE-AND-KEYWORDS-ADDENDUM.md`
 from this commit's parent.*
 
 #### Status at graduation
@@ -3898,7 +3898,7 @@ path 2 (and, for the first, to path 1 too):
 
 ### Design record: URL state as a primitive -- query parameters for `State` (v0.0641)
 
-*Graduated from `docs/Proposals/URL-STATE-AS-PRIMITIVE-PROPOSAL.md`, retired in commit `e8f84e7`; recoverable with `git show e8f84e7^:docs/Proposals/URL-STATE-AS-PRIMITIVE-PROPOSAL.md`.*
+*Graduated from `docs/Proposals/URL-STATE-AS-PRIMITIVE-PROPOSAL.md`, retired in commit `c89f8ab`; recoverable with `git show c89f8ab^:docs/Proposals/URL-STATE-AS-PRIMITIVE-PROPOSAL.md`.*
 
 #### Status at graduation
 

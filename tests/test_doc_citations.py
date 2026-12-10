@@ -17,12 +17,20 @@ test cannot see. This module covers them:
    a citation of a not-yet-written file gated behind "if accepted"; and a
    citation explicitly naming another repo/branch, e.g. "main's ...".
 
-2. A proposal may only be *retired* after it was *graduated*. Any citation of
-   a missing `docs/Proposals/<file>.md` -- even in history -- must be backed by
-   a `Graduated from `docs/Proposals/<file>.md`` note in
+2. A proposal may only be *retired* after it was *graduated*. Any *live*
+   citation of a missing `docs/Proposals/<file>.md` must be backed by a
+   `Graduated from `docs/Proposals/<file>.md`` note in
    `docs/Foundational/DESIGN-NOTES.md`. That note only exists once the
    proposal's rationale, deliberate limits, and out-of-scope decisions were
    moved there, so deleting a proposal without graduating it fails here.
+   Shares exemption 1's `CHANGELOG.md`/`PROGRESS.md` history carve-out --
+   rule 4 in "Moving, renaming, or retiring a doc" (`docs/README.md`) is
+   explicit that per-version history is never rewritten to fix a link, so a
+   proposal that was only *renamed* (its content still lives on, just under
+   a new filename) and is mentioned solely in now-historical narrative is
+   not what this check is for; only a missing proposal cited by a live
+   `PROGRESS.md` Snapshot row, or anywhere outside history, needs a
+   "Graduated from" note.
 
 See "Moving, renaming, or retiring a doc" in `docs/README.md`.
 """
@@ -93,6 +101,8 @@ def test_retired_proposals_were_graduated_first():
     ungraduated = {}
     for path in _sources():
         for n, line, context in _lines(path):
+            if path.name in _HISTORY and not line.startswith("| v0"):
+                continue
             if path == DESIGN_NOTES and ("Graduated from" in context or "git show" in context):
                 continue
             for m in _PROPOSAL.finditer(line):

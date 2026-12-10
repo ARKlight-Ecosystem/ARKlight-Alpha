@@ -471,7 +471,8 @@ KNOWN_KEYS = frozenset(
 )
 
 
-# `v0.064` (docs/Proposals/URL-STATE-AS-PRIMITIVE-PROPOSAL.md, `docs/
+# `v0.064` (docs/Proposals/URL-STATE-AS-PRIMITIVE-PROPOSAL.md [retired --
+# graduated to docs/Foundational/DESIGN-NOTES.md], `docs/
 # version history/v0.064.md`): `State(..., query=..., history=...)`'s
 # `history` prop names how a query-tracked key's writes affect the
 # browser history stack -- `"replace"` (the unmarked default, `State

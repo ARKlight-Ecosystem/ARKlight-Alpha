@@ -989,7 +989,7 @@ def _validate_state_declaration(node: ARKNode, *, path: str, parent_is_page: boo
             f"State(...) at {path} has media={media!r}, which must be a "
             f'non-empty media condition string, e.g. "(min-width: 768px)".'
         )
-    # `v0.064` (docs/Proposals/URL-STATE-AS-PRIMITIVE-PROPOSAL.md):
+    # `v0.064` (docs/Proposals/URL-STATE-AS-PRIMITIVE-PROPOSAL.md [retired]):
     # `query` defaults to `None` (unset, plain state -- unchanged
     # behavior) but a value that *is* provided must be a legal query-
     # parameter key -- same "fail loudly at build time" discipline
