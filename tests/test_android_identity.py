@@ -451,6 +451,44 @@ def test_last_root_ark_bg_declaration_wins(tmp_path):
     assert scaffold(tmp_path, build_dir)[0].system_bar_color == "#222222"
 
 
+def test_dark_mode_media_query_root_is_not_used_for_the_stock_background(tmp_path):
+    # Regression test: the real default stylesheet (base_stylesheet.py +
+    # design_tokens.py) emits an unconditional `:root { --ark-bg: #fff; }`
+    # *and* a later `@media (prefers-color-scheme: dark) { :root {
+    # --ark-bg: #15151a; } }` block for WCAG dark-mode support. Before
+    # this fix, `_stylesheet_ark_bg`'s "last :root declaration wins"
+    # scan didn't know about `@media` scoping, so it treated the dark
+    # override as if it were the page's actual (unconditional) default
+    # -- painting every build's native Android system bars dark
+    # regardless of the device's real `prefers-color-scheme`, which
+    # this test's hand-written CSS reproduces directly rather than
+    # relying on the full default stylesheet staying byte-identical.
+    build_dir = make_site(tmp_path)
+    (build_dir / "styles.css").write_text(
+        ":root { --ark-bg: #ffffff; }\n"
+        "@media (prefers-color-scheme: dark) {\n"
+        "  :root { --ark-bg: #15151a; }\n"
+        "}\n"
+    )
+    assert scaffold(tmp_path, build_dir)[0].system_bar_color == "#FFFFFF"
+
+
+def test_root_rule_after_a_dark_media_block_still_wins(tmp_path):
+    # Companion to the test above: an unconditional `:root` declared
+    # *after* a `@media` block must still be picked up (and still win
+    # over an earlier unconditional one) -- stripping `@media` blocks
+    # must not accidentally skip or reorder what follows them.
+    build_dir = make_site(tmp_path)
+    (build_dir / "styles.css").write_text(
+        ":root { --ark-bg: #111111; }\n"
+        "@media (prefers-color-scheme: dark) {\n"
+        "  :root { --ark-bg: #15151a; }\n"
+        "}\n"
+        ":root { --ark-bg: #222222; }\n"
+    )
+    assert scaffold(tmp_path, build_dir)[0].system_bar_color == "#222222"
+
+
 def test_stylesheet_link_outside_the_build_dir_or_external_is_not_read(tmp_path):
     build_dir = make_site(tmp_path)
     (tmp_path / "evil.css").write_text(":root { --ark-bg: #ff0000; }")

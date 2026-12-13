@@ -586,13 +586,71 @@ def _parse_css_color(value: object) -> str | None:
 _CSS_COMMENT_RE = re.compile(r"/\*.*?\*/", re.DOTALL)
 _ROOT_RULE_RE = re.compile(r":root\s*\{([^}]*)\}")
 _ARK_BG_RE = re.compile(r"--ark-bg\s*:\s*([^;}]+)")
+_AT_RULE_START_RE = re.compile(r"@media\b")
+
+
+def _strip_at_rule_blocks(css: str, *, at_rule_re: re.Pattern[str]) -> str:
+    """
+    Remove every top-level `@media (...) { ... }` block from `css`,
+    including everything nested inside it, via a brace-depth scan --
+    not a `\\{[^}]*\\}` regex, which stops at the *first* `}` and would
+    truncate the block at its first inner rule's own closing brace
+    instead of the block's. Used by `_stylesheet_ark_bg` to find the
+    stylesheet's unconditionally-applied `:root` declarations: since
+    `render_dark_mode_overrides` (arklight/backend/css/design_tokens.py)
+    wraps its own `:root { --ark-bg: ...; }` in
+    `@media (prefers-color-scheme: dark) { ... }`, leaving that block
+    in would make `_ARK_BG_RE`'s "last declaration wins" pick up the
+    *dark*-mode background as if it were the page's actual default --
+    which is exactly the bug this function exists to avoid (see
+    `_stylesheet_ark_bg`'s own docstring).
+    """
+    result = []
+    i = 0
+    n = len(css)
+    while i < n:
+        m = at_rule_re.search(css, i)
+        if m is None:
+            result.append(css[i:])
+            break
+        result.append(css[i : m.start()])
+        brace_open = css.find("{", m.end())
+        if brace_open == -1:
+            # Malformed / no block body -- nothing sensible to strip,
+            # keep the rest verbatim rather than silently drop it.
+            result.append(css[m.start() :])
+            break
+        depth = 1
+        j = brace_open + 1
+        while j < n and depth > 0:
+            if css[j] == "{":
+                depth += 1
+            elif css[j] == "}":
+                depth -= 1
+            j += 1
+        i = j  # skip past the whole block, including its closing brace
+    return "".join(result)
 
 
 def _stylesheet_ark_bg(build_dir: Path, head: _HeadScanner) -> str | None:
     """
-    The raw `--ark-bg` value declared in a `:root` rule of a local
-    stylesheet linked from `index.html` -- the one every page shares.
-    The last declaration wins, as in the cascade.
+    The raw `--ark-bg` value declared in an *unconditional* `:root`
+    rule of a local stylesheet linked from `index.html` -- the one
+    every page shares regardless of the visitor's OS/browser
+    preference. The last such declaration wins, as in the cascade.
+
+    `@media (...) { ... }` blocks are stripped before the `:root`
+    search (see `_strip_at_rule_blocks`), so a
+    `@media (prefers-color-scheme: dark) { :root { --ark-bg: ... } }`
+    block (added for WCAG dark-mode support -- see
+    `render_dark_mode_overrides`) is never mistaken for the page's
+    actual default background: this function answers "what colour is
+    the page by default", which native Android chrome (status/nav bar,
+    splash screen) is painted to match once, at build time -- it has
+    no live `prefers-color-scheme` signal of its own to react to the
+    way a real browser does, so picking the dark override here would
+    silently paint every build's system bars as if dark mode were
+    permanently on, regardless of the device's actual setting.
     """
     root = build_dir.resolve()
     found: str | None = None
@@ -611,6 +669,7 @@ def _stylesheet_ark_bg(build_dir: Path, head: _HeadScanner) -> str | None:
             css = _CSS_COMMENT_RE.sub("", candidate.read_text(encoding="utf-8", errors="replace"))
         except OSError:
             continue
+        css = _strip_at_rule_blocks(css, at_rule_re=_AT_RULE_START_RE)
         for rule in _ROOT_RULE_RE.finditer(css):
             for decl in _ARK_BG_RE.finditer(rule.group(1)):
                 found = decl.group(1).strip()

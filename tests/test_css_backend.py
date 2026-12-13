@@ -125,10 +125,24 @@ def test_css_backend_background_covers_full_browser_window():
     )
 
 
-def test_css_backend_has_no_media_or_container_queries():
+def test_css_backend_has_no_breakpoint_media_or_container_queries():
     # Structural constraint (see docs/Foundational/DESIGN-NOTES.md): everything
-    # responsive has to come from intrinsic sizing, since `Page` has no
-    # `<head>` hook for a breakpoint-based rule.
+    # *responsive* (breakpoint-based) has to come from intrinsic sizing,
+    # since `Page` has no `<head>` hook for a breakpoint-based rule --
+    # that's what `@container` and an explicit `@media (max-width: ...)`/
+    # `(min-width: ...)` rule would be.
+    #
+    # This is deliberately narrower than "no `@media` at all": the
+    # default stylesheet also ships `@media (prefers-color-scheme: dark)`
+    # and `@media (prefers-reduced-motion: reduce)` blocks (WCAG
+    # dark-mode and reduced-motion support -- see
+    # `arklight/backend/css/design_tokens.py`'s `render_dark_mode_overrides`
+    # and `arklight/backend/css/base_stylesheet.py`). Those react to a
+    # system *preference*, not a viewport *breakpoint* -- an entirely
+    # different axis from the one this constraint is about -- so their
+    # presence doesn't violate it. An older version of this test asserted
+    # no `@media` at all and broke the moment those two shipped; this
+    # version asserts the actual constraint instead of a stand-in for it.
     pages = {"/": Page(Text("hi"))}
     normalized = normalize_ark_ast(pages)
     validate_ark_ast(normalized)
@@ -139,8 +153,18 @@ def test_css_backend_has_no_media_or_container_queries():
 
     code_only = re.sub(r"/\*.*?\*/", "", css, flags=re.DOTALL)
 
-    assert "@media" not in code_only
     assert "@container" not in code_only
+    for media_query in re.findall(r"@media\s*\(([^)]*)\)", code_only):
+        condition = media_query.strip().lower()
+        assert condition.startswith("prefers-color-scheme") or condition.startswith(
+            "prefers-reduced-motion"
+        ), (
+            f"Unexpected @media ({media_query}) in the default stylesheet -- "
+            f"only system-preference queries (prefers-color-scheme, "
+            f"prefers-reduced-motion) are allowed here; a breakpoint-based "
+            f"rule belongs in Site.media_query(...) (an explicit per-site "
+            f"opt-in), not the default stylesheet every site gets."
+        )
 
 
 def test_css_backend_renders_custom_style_class():

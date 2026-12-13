@@ -786,6 +786,40 @@ def _validate_page_head_extensions(node: ARKNode, *, path: str) -> None:
                 )
 
 
+def _validate_link_href(node: ARKNode, *, path: str) -> None:
+    """
+    `Link(href=...)` -- unlike `Page(scripts=[...])`'s `src` (see that
+    check just above), this was never rejected for a `"javascript:"`
+    value: it passed straight through into the rendered `<a href="...">`
+    unsanitized. That isn't inert -- a user who clicks the link runs
+    whatever follows the scheme as inline code, which is exactly the
+    unchecked-inline-execution surface ARKlight's own CSP
+    (`script-src 'self'`, no `'unsafe-inline'` -- see
+    `arklight/backend/html/csp.py`) exists to close off. The CSP has
+    always blocked it from actually executing in a real browser, so
+    this was never exploitable end to end -- but ARKlight refuses to
+    generate the markup in the first place rather than lean on the
+    runtime CSP as the only backstop, the same "fail loudly at build
+    time, not silently (or only-by-luck) in the browser" discipline
+    `scripts=[...]`'s own check already holds. Only `Link` is checked
+    here: `Button`/`Image`/others don't have an `href` prop at all
+    (enforced separately, by `required_props`/schema), so there's
+    nothing else this scheme could reach.
+    """
+    if node.type != "Link":
+        return
+    href = node.props.get("href")
+    if isinstance(href, str) and href.strip().lower().startswith("javascript:"):
+        raise ValidationError(
+            f'Link(...) at {path} has href={href!r}, which can\'t be a '
+            f'"javascript:" URL -- Link(href=...) points at a page or '
+            f"resource, it isn't an inline-code escape hatch. There is "
+            f"deliberately no way to attach arbitrary JavaScript to a "
+            f"component -- see docs/Foundational/DESIGN-NOTES.md for why "
+            f"that boundary is a design choice, not a gap."
+        )
+
+
 def _validate_shell_persistent(node: ARKNode, *, path: str) -> None:
     """
     htmx-4 (REFACTOR-INDEX.md row 9): `shell_persistent`
@@ -1570,6 +1604,7 @@ def validate_node(
     _validate_model_bind(node, path=path, mutable_state=mutable_state)
     _validate_responsive_style(node, path=path)
     _validate_shell_persistent(node, path=path)
+    _validate_link_href(node, path=path)
     if node.type == "Page":
         _validate_page_head_extensions(node, path=path)
 

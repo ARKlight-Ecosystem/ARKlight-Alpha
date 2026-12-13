@@ -112,3 +112,28 @@ def test_valid_copy_and_dismiss_behaviors_pass():
         Button("Close", on_click="dismiss", behavior_target="#banner"),
     )
     norm_validate(tree)  # should not raise
+
+
+def test_link_javascript_href_raises():
+    tree = Page(Link("Click me", href="javascript:alert(1)"))
+    with pytest.raises(ValidationError, match='"javascript:" URL'):
+        norm_validate(tree)
+
+
+def test_link_javascript_href_mixed_case_and_whitespace_raises():
+    # Same check as above, but confirms it isn't a naive case- or
+    # whitespace-sensitive string compare -- `" JavaScript:..."`,
+    # `"JAVASCRIPT:..."`, etc. must all be caught too.
+    tree = Page(Link("Click me", href="  JavaScript:alert(1)"))
+    with pytest.raises(ValidationError, match='"javascript:" URL'):
+        norm_validate(tree)
+
+
+def test_link_normal_href_passes():
+    tree = Page(
+        Link("About", href="/about"),
+        Link("External", href="https://example.com"),
+        Link("Mail", href="mailto:hi@example.com"),
+        Link("Anchor", href="#section"),
+    )
+    norm_validate(tree)  # should not raise
