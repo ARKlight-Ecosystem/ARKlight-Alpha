@@ -117,8 +117,20 @@ def discover(
             "create a Site object, e.g. `site = Site()`."
         )
 
-    # There should realistically be exactly one Site per file for v0.001.
-    variable_name = sorted(visitor.site_variable_names)[0]
+    # There should realistically be exactly one Site per file for v0.001
+    # -- more than one is almost certainly a mistake (a leftover
+    # `site = Site()` from copy-pasting an example, a second one added
+    # while refactoring, ...), so it's rejected with a clear message
+    # naming every variable found, rather than silently resolved by
+    # picking the alphabetically-first name and leaving the author to
+    # wonder why their *other* `Site()` is being ignored.
+    if len(visitor.site_variable_names) > 1:
+        names = ", ".join(f"`{name}`" for name in sorted(visitor.site_variable_names))
+        raise ValueError(
+            f"Found more than one `Site()` instantiation ({names}). "
+            f"ARKlight site files must create exactly one Site object."
+        )
+    variable_name = next(iter(visitor.site_variable_names))
 
     if require_pages and not visitor.pages:
         raise ValueError(

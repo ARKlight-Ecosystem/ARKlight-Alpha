@@ -15,7 +15,7 @@ combining four independent, individually-inspectable signals:
   - known typo             -- Stage 8's addendum: 1.0 if `(query, name)`
                              is a recorded compile-error confusion pair
                              this project has actually seen before
-                             (`arklight.search.stats.is_known_confusion`),
+                             (`arklight.search.stats.batch_known_confusions`),
                              else 0.0
 
 This is the "attention conceptually, not a Transformer" layer the idea
@@ -39,8 +39,8 @@ from dataclasses import dataclass, field
 
 from arklight.search._tokenize import tokenize
 from arklight.search.knowledge import SymbolFact
-from arklight.search.stats import is_known_confusion as _stats_is_known_confusion
-from arklight.search.stats import usage_score as _stats_usage_score
+from arklight.search.stats import batch_known_confusions as _stats_batch_known_confusions
+from arklight.search.stats import batch_usage_scores as _stats_batch_usage_scores
 
 # Default per-signal weights, summing to 1.0. Lexical similarity is
 # weighted highest since it's the most direct signal of "does this
@@ -141,12 +141,13 @@ def rank(
         within this candidate set (see `_normalized_importance`).
       - `stats`: an open `sqlite3.Connection` as returned by
         `arklight.search.stats.open_store` -- passed straight through
-        to `arklight.search.stats.usage_score` and
-        `arklight.search.stats.is_known_confusion` per candidate.
-        `None` is accepted and treated as "no usage/confusion history
-        yet" (both signals 0.0 for every candidate) so callers without
-        a store open yet (e.g. tests, or a first-ever run) don't need
-        to special-case anything.
+        to `arklight.search.stats.batch_usage_scores` and
+        `arklight.search.stats.batch_known_confusions`, each called
+        once for the whole candidate set rather than once per
+        candidate. `None` is accepted and treated as "no usage/
+        confusion history yet" (both signals 0.0 for every candidate)
+        so callers without a store open yet (e.g. tests, or a
+        first-ever run) don't need to special-case anything.
 
     `now` defaults to `time.time()` if omitted -- pass an explicit
     value (as `arklight.search.stats.usage_score` itself allows) for
@@ -166,6 +167,15 @@ def rank(
     # Computed once up front and reused for every candidate below --
     # the query is fixed for the whole call, see `_lexical_similarity`.
     query_tokens = frozenset(tokenize(query))
+    # Same idea for the two stats signals: one batched query each for
+    # the whole candidate set, instead of two round-trips (usage score,
+    # known-confusion lookup) per candidate.
+    usage_scores = (
+        {} if stats is None else _stats_batch_usage_scores(stats, candidate_list, now=now)
+    )
+    known_confusions = (
+        set() if stats is None else _stats_batch_known_confusions(stats, query, candidate_list)
+    )
 
     results: list[RankedResult] = []
     for name in candidate_list:
@@ -174,10 +184,8 @@ def rank(
 
         lexical = _lexical_similarity(query, name, tokens, query_tokens)
         structural = normalized_structural.get(name, 0.0)
-        usage = 0.0 if stats is None else _stats_usage_score(stats, name, now=now)
-        known_typo = (
-            0.0 if stats is None else float(_stats_is_known_confusion(stats, query, name))
-        )
+        usage = usage_scores.get(name, 0.0)
+        known_typo = float(name in known_confusions)
 
         score = (
             resolved_weights.get("lexical", 0.0) * lexical

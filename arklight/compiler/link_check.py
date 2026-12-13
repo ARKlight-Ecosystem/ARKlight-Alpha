@@ -39,11 +39,11 @@ import difflib
 import posixpath
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 from urllib.parse import unquote
 
 from arklight.backend.html.routing import _is_external_ref, _match_route
 from arklight.ir.build import IRNode, WebsiteIR
+from arklight.ir.build import walk_ir_tree as _walk
 
 _PREVIEW = 8
 
@@ -54,21 +54,6 @@ class LinkProblem:
     kind: str  # "unknown-route" | "dead-fragment"
     detail: str
     used_by: tuple[str, ...]
-
-
-def _walk(node: Any, visit) -> None:
-    if isinstance(node, IRNode):
-        visit(node)
-        for value in node.props.values():
-            _walk(value, visit)
-        for child in node.children:
-            _walk(child, visit)
-    elif isinstance(node, dict):
-        for value in node.values():
-            _walk(value, visit)
-    elif isinstance(node, (list, tuple)):
-        for value in node:
-            _walk(value, visit)
 
 
 def _ids_by_route(ir: WebsiteIR) -> dict[str, set[str]]:

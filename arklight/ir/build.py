@@ -55,6 +55,32 @@ class IRNode:
     component_origin: ComponentOrigin | None = None
 
 
+def walk_ir_tree(node: Any, visit: Callable[["IRNode"], None]) -> None:
+    """Depth-first walk of an IR value: an `IRNode` is passed to
+    `visit`, then its prop values and its children are walked in turn;
+    a `dict` has its values walked; a `list`/`tuple` has its elements
+    walked; anything else (a plain string, number, `None`, ...) has
+    nothing further to walk into and is simply ignored.
+
+    Shared by `arklight.compiler.asset_check` and
+    `arklight.compiler.link_check` -- both need to visit every `IRNode`
+    reachable from a page root before `build()` writes anything, and
+    previously each defined its own, identical copy of this traversal.
+    """
+    if isinstance(node, IRNode):
+        visit(node)
+        for value in node.props.values():
+            walk_ir_tree(value, visit)
+        for child in node.children:
+            walk_ir_tree(child, visit)
+    elif isinstance(node, dict):
+        for value in node.values():
+            walk_ir_tree(value, visit)
+    elif isinstance(node, (list, tuple)):
+        for value in node:
+            walk_ir_tree(value, visit)
+
+
 @dataclass
 class IRPage:
     route: str

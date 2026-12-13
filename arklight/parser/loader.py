@@ -215,6 +215,7 @@ def load_site(
     *,
     on_notice: Callable[[str], None] | None = None,
     require_pages: bool = True,
+    source: str | None = None,
 ) -> tuple[Site, DiscoveredSite]:
     """
     Read, statically discover, and execute the site file at `path`.
@@ -237,12 +238,21 @@ def load_site(
     pipeline sets it `False` only when Markdown content under
     `content/` supplies the site's pages (Markdown-as-content Stage
     M3); a site with neither still fails exactly as before.
+
+    `source`, if given, is used as the entry file's contents instead of
+    reading `path` again. The compiler pipeline already reads the
+    entry file once up front (to check for the Markdown-authoring
+    preamble directive, before this function is ever called) -- passing
+    that same text back in here avoids a second, identical disk read.
+    Leave it `None` (the default) to have this function read `path`
+    itself, exactly as every caller that doesn't already have the
+    source in hand still does.
     """
     file_path = Path(path)
-    if not file_path.exists():
-        raise SiteLoadError(f"Site file not found: {file_path}")
-
-    source = file_path.read_text(encoding="utf-8")
+    if source is None:
+        if not file_path.exists():
+            raise SiteLoadError(f"Site file not found: {file_path}")
+        source = file_path.read_text(encoding="utf-8")
     filename = str(file_path)
     site_dir = str(file_path.resolve().parent)
 

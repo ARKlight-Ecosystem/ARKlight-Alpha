@@ -184,34 +184,48 @@ class _Writer:
         )
 
     def finish(self, schema_tag: str) -> bytes:
-        out = bytearray()
-        out += MAGIC
-        out += struct.pack("<H", FORMAT_VERSION)
         tag_bytes = schema_tag.encode("utf-8")
-        out += struct.pack("<I", len(tag_bytes))
-        out += tag_bytes
-        out += struct.pack("<I", len(self._strings))
+        parts: list[bytes | bytearray] = [
+            MAGIC,
+            struct.pack("<H", FORMAT_VERSION),
+            struct.pack("<I", len(tag_bytes)),
+            tag_bytes,
+            struct.pack("<I", len(self._strings)),
+        ]
         for s in self._strings:
             s_bytes = s.encode("utf-8")
-            out += struct.pack("<I", len(s_bytes))
-            out += s_bytes
-        out += self.body
-        return bytes(out)
+            parts.append(struct.pack("<I", len(s_bytes)))
+            parts.append(s_bytes)
+        # `bytes.join` accepts `self.body` (a bytearray) directly via
+        # the buffer protocol, copying it exactly once straight into
+        # the final immutable result -- rather than first growing a
+        # second mutable `out` bytearray with repeated `+=` (a copy of
+        # the whole body into `out`) and then converting *that* to
+        # `bytes` (a second copy), which briefly held the header,
+        # `out`, and the final `bytes` all overlapping in memory.
+        parts.append(self.body)
+        return b"".join(parts)
 
 
 class _Reader:
-    def __init__(self, data: bytes, strings: list[str]) -> None:
+    def __init__(self, data: bytes | memoryview, strings: list[str]) -> None:
         self._data = data
         self._strings = strings
         self._pos = 0
 
     def u8(self) -> int:
-        (value,) = struct.unpack_from("<B", self._data, self._pos)
+        try:
+            (value,) = struct.unpack_from("<B", self._data, self._pos)
+        except struct.error as exc:
+            raise ArklightFormatError(f"truncated .arklight file: {exc}") from exc
         self._pos += 1
         return value
 
     def u32(self) -> int:
-        (value,) = struct.unpack_from("<I", self._data, self._pos)
+        try:
+            (value,) = struct.unpack_from("<I", self._data, self._pos)
+        except struct.error as exc:
+            raise ArklightFormatError(f"truncated .arklight file: {exc}") from exc
         self._pos += 4
         return value
 
@@ -349,19 +363,24 @@ def _read_header(data: bytes) -> tuple[ArklightHeader, int]:
             f"not a .arklight file: bad magic bytes {data[:4]!r} (expected {MAGIC!r})"
         )
     pos = 4
-    (format_version,) = struct.unpack_from("<H", data, pos)
-    pos += 2
-    if format_version != FORMAT_VERSION:
-        raise ArklightFormatError(
-            f"unsupported .arklight format version {format_version} "
-            f"(this reader only understands version {FORMAT_VERSION})"
-        )
-    (tag_len,) = struct.unpack_from("<I", data, pos)
-    pos += 4
-    schema_tag = data[pos : pos + tag_len].decode("utf-8")
-    pos += tag_len
-    (string_count,) = struct.unpack_from("<I", data, pos)
-    pos += 4
+    try:
+        (format_version,) = struct.unpack_from("<H", data, pos)
+        pos += 2
+        if format_version != FORMAT_VERSION:
+            raise ArklightFormatError(
+                f"unsupported .arklight format version {format_version} "
+                f"(this reader only understands version {FORMAT_VERSION})"
+            )
+        (tag_len,) = struct.unpack_from("<I", data, pos)
+        pos += 4
+        schema_tag = data[pos : pos + tag_len].decode("utf-8")
+        pos += tag_len
+        (string_count,) = struct.unpack_from("<I", data, pos)
+        pos += 4
+    except struct.error as exc:
+        raise ArklightFormatError(f"truncated .arklight header: {exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise ArklightFormatError(f"corrupt .arklight header: {exc}") from exc
     return ArklightHeader(format_version, schema_tag, string_count), pos
 
 
@@ -407,13 +426,23 @@ def decode_arklight(data: bytes) -> DecodedSite:
     header, pos = _read_header(data)
 
     strings: list[str] = []
-    for _ in range(header.string_count):
-        (str_len,) = struct.unpack_from("<I", data, pos)
-        pos += 4
-        strings.append(data[pos : pos + str_len].decode("utf-8"))
-        pos += str_len
+    try:
+        for _ in range(header.string_count):
+            (str_len,) = struct.unpack_from("<I", data, pos)
+            pos += 4
+            strings.append(data[pos : pos + str_len].decode("utf-8"))
+            pos += str_len
+    except struct.error as exc:
+        raise ArklightFormatError(f"truncated .arklight string table: {exc}") from exc
+    except UnicodeDecodeError as exc:
+        raise ArklightFormatError(f"corrupt .arklight string table: {exc}") from exc
 
-    r = _Reader(data[pos:], strings)
+    # A `memoryview` here instead of a `bytes` slice avoids copying the
+    # remaining payload (typically the bulk of the file -- the whole
+    # node tree) just to hand it to a reader that only ever calls
+    # `struct.unpack_from` and `len()` on it, both of which accept the
+    # buffer protocol directly.
+    r = _Reader(memoryview(data)[pos:], strings)
     site_name = r.str_ref()
     lang = r.str_ref()
     app_shell = bool(r.u8())

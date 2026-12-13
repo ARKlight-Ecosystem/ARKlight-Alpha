@@ -329,7 +329,7 @@ def compile_site_file(
         # A site whose pages all come from Markdown registers no
         # `@site.page(...)`; only then is "no pages" not an error.
         site, discovered = load_site(
-            entry_path, on_notice=log, require_pages=not content_pages
+            entry_path, on_notice=log, require_pages=not content_pages, source=entry_source
         )
     except SiteLoadError as exc:
         raise CompileError(f"{exc}{_name_error_hint(str(exc))}") from exc

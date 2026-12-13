@@ -283,3 +283,45 @@ def is_known_confusion(conn: sqlite3.Connection, typo: str, name: str) -> bool:
         (typo, name),
     ).fetchone()
     return row is not None
+
+
+def batch_usage_scores(
+    conn: sqlite3.Connection,
+    names: list[str],
+    *,
+    now: float | None = None,
+    half_life_days: float = 30.0,
+) -> dict[str, float]:
+    """Same score as `usage_score`, for every name in `names` at once
+    -- one `SELECT ... WHERE name IN (...)` instead of one query per
+    name. A name absent from the result (never accepted) scores 0.0,
+    same as `usage_score` would return for it."""
+    if now is None:
+        now = time.time()
+    scores = {name: 0.0 for name in names}
+    if not names:
+        return scores
+    placeholders = ",".join("?" for _ in names)
+    rows = conn.execute(
+        f"SELECT name, count, last_seen FROM usage_stats WHERE name IN ({placeholders})",
+        names,
+    ).fetchall()
+    for name, count, last_seen in rows:
+        age_days = max(0.0, (now - last_seen) / 86400.0)
+        decayed = count * (0.5 ** (age_days / half_life_days))
+        scores[name] = decayed / (decayed + 1.0)
+    return scores
+
+
+def batch_known_confusions(conn: sqlite3.Connection, typo: str, names: list[str]) -> set[str]:
+    """Subset of `names` that are each a recorded `(typo, name)`
+    confusion pair -- one query for the whole candidate set instead of
+    one `is_known_confusion` call per candidate."""
+    if not names:
+        return set()
+    placeholders = ",".join("?" for _ in names)
+    rows = conn.execute(
+        f"SELECT resolved FROM confusions WHERE typo = ? AND resolved IN ({placeholders})",
+        [typo, *names],
+    ).fetchall()
+    return {row[0] for row in rows}

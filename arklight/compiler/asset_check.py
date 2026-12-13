@@ -57,6 +57,7 @@ from pathlib import Path
 from typing import Any
 
 from arklight.ir.build import IRNode, WebsiteIR
+from arklight.ir.build import walk_ir_tree as _walk
 
 _SCHEME = re.compile(r"^[a-z][a-z0-9+.\-]*:", re.I)
 _CSS_URL = re.compile(r"""url\(\s*(['"]?)(.*?)\1\s*\)""", re.I)
@@ -121,8 +122,11 @@ def collect_required_assets(ir: WebsiteIR) -> dict[str, list[str]]:
         if where not in uses:
             uses.append(where)
 
-    def walk(node: Any, route: str, *, is_page_root: bool) -> None:
-        if isinstance(node, IRNode):
+    for page in ir.pages:
+        route = page.route
+        page_root = page.root
+
+        def visit(node: IRNode, route: str = route, page_root: IRNode = page_root) -> None:
             tag = node.type
             props = node.props
             for key in _SRC_LIKE:
@@ -140,22 +144,11 @@ def collect_required_assets(ir: WebsiteIR) -> dict[str, list[str]]:
             for text in style_values:
                 for match in _CSS_URL.finditer(text):
                     add(_classify(match.group(2), routes=routes), f"{route} <{tag} style url()>")
-            if is_page_root:
+            if node is page_root:
                 for key in _PAGE_ASSET_PROPS:
                     add(_classify(props.get(key), routes=routes), f"{route} page {key}")
-            for value in props.values():
-                walk(value, route, is_page_root=False)
-            for child in node.children:
-                walk(child, route, is_page_root=False)
-        elif isinstance(node, dict):
-            for value in node.values():
-                walk(value, route, is_page_root=False)
-        elif isinstance(node, (list, tuple)):
-            for value in node:
-                walk(value, route, is_page_root=False)
 
-    for page in ir.pages:
-        walk(page.root, page.route, is_page_root=True)
+        _walk(page.root, visit)
 
     for face in getattr(ir, "font_faces", None) or []:
         if isinstance(face, dict):

@@ -128,16 +128,25 @@ def pagerank(
 
     for _ in range(iterations):
         new_scores = {node: (1.0 - damping) / n for node in nodes}
+        # Dangling mass summed once per iteration (O(D)) and spread
+        # across every node in a single pass (O(N)) below, instead of
+        # the previous per-dangling-node "add `share` to all N nodes"
+        # loop, which was O(D * N): linearity of the redistribution
+        # means summing first and dividing once gives the identical
+        # per-node total.
+        dangling_mass = 0.0
         for src in nodes:
             total_out = out_weight[src]
             if total_out == 0:
-                share = damping * scores[src] / n
-                for node in nodes:
-                    new_scores[node] += share
+                dangling_mass += scores[src]
                 continue
             for dst in sorted_targets[src]:
                 weight = graph[src][dst]
                 new_scores[dst] += damping * scores[src] * (weight / total_out)
+        if dangling_mass:
+            share = damping * dangling_mass / n
+            for node in nodes:
+                new_scores[node] += share
         scores = new_scores
 
     return scores
