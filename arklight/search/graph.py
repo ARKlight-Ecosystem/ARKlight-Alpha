@@ -121,6 +121,10 @@ def pagerank(
     n = len(nodes)
     scores = {node: 1.0 / n for node in nodes}
     out_weight = {node: sum(graph.get(node, {}).values()) for node in nodes}
+    # Sorted once up front: a node's adjacency never changes across
+    # iterations, only `scores` does, so re-sorting it on every one of
+    # `iterations` passes was repeated work for an identical result.
+    sorted_targets = {src: sorted(graph.get(src, {})) for src in nodes}
 
     for _ in range(iterations):
         new_scores = {node: (1.0 - damping) / n for node in nodes}
@@ -131,7 +135,7 @@ def pagerank(
                 for node in nodes:
                     new_scores[node] += share
                 continue
-            for dst in sorted(graph.get(src, {})):
+            for dst in sorted_targets[src]:
                 weight = graph[src][dst]
                 new_scores[dst] += damping * scores[src] * (weight / total_out)
         scores = new_scores
@@ -163,6 +167,8 @@ def personalized_pagerank(
     n = len(nodes)
     scores = {node: 1.0 / n for node in nodes}
     out_weight = {node: sum(graph.get(node, {}).values()) for node in nodes}
+    # Sorted once up front -- see `pagerank`'s identical comment above.
+    sorted_targets = {src: sorted(graph.get(src, {})) for src in nodes}
 
     for _ in range(iterations):
         new_scores = {node: 0.0 for node in nodes}
@@ -172,7 +178,7 @@ def personalized_pagerank(
             if total_out == 0:
                 new_scores[seed] += damping * scores[src]
                 continue
-            for dst in sorted(graph.get(src, {})):
+            for dst in sorted_targets[src]:
                 weight = graph[src][dst]
                 new_scores[dst] += damping * scores[src] * (weight / total_out)
         scores = new_scores

@@ -312,6 +312,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from typing import override
 
 from arklight.ast.nodes import ActionRef, KeyBinding, ModelBindSpec, PlatformAPIRef
 from arklight.backend.base import Backend
@@ -1240,5 +1241,6 @@ def _build_runtime_js(ir: WebsiteIR) -> str:
 class JSBackend(Backend):
     name = "js"
 
+    @override
     def render(self, ir: WebsiteIR) -> dict[str, str]:
         return {SCRIPT_PATH: _build_runtime_js(ir)}

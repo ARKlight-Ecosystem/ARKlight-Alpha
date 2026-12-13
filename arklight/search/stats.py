@@ -153,7 +153,13 @@ def open_store(
         db_path = default_db_path()
 
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(db_path), timeout=5.0)
+    # `autocommit=False` (Python 3.12+, PEP 249-style explicit control)
+    # instead of leaving this on the legacy default, which guesses when
+    # to open a transaction by sniffing each statement's SQL. Every
+    # write path in this module already calls `conn.commit()` itself
+    # (see below), so this is a no-behavior-change modernization, not
+    # a new requirement on callers.
+    conn = sqlite3.connect(str(db_path), timeout=5.0, autocommit=False)
     _open_or_initialize(conn, force_rebuild=force_rebuild)
     return conn
 

@@ -67,6 +67,7 @@ from __future__ import annotations
 
 import posixpath
 import re
+from pathlib import PurePosixPath
 
 # Attribute names whose value may be resolved relative to the current
 # page ("/", "/about", ...) instead of emitted verbatim. `href` (Link)
@@ -174,7 +175,10 @@ def _resolve_route_ref(value: str, *, current_route: str, route_to_path: dict[st
 
     current_path = route_to_path[current_route]
     current_dir = posixpath.dirname(current_path) or "."
-    relative = posixpath.relpath(target_path, current_dir)
+    # `PurePosixPath(...).relative_to(..., walk_up=True)` (3.12+) --
+    # see `_relative_asset_path` below for the same swap and its
+    # rationale.
+    relative = str(PurePosixPath(target_path).relative_to(current_dir, walk_up=True))
     if query:
         relative = f"{relative}?{query}"
     return f"{relative}#{fragment}" if fragment else relative
@@ -259,7 +263,10 @@ def _relative_asset_path(asset_path: str, *, current_route: str, route_to_path: 
     (e.g. styles.css) rather than a page route."""
     current_path = route_to_path[current_route]
     current_dir = posixpath.dirname(current_path) or "."
-    return posixpath.relpath(asset_path, current_dir)
+    # `PurePosixPath(...).relative_to(..., walk_up=True)` (3.12+)
+    # instead of `posixpath.relpath` -- pure string/path math either
+    # way (no filesystem access), same "../"-walking result.
+    return str(PurePosixPath(asset_path).relative_to(current_dir, walk_up=True))
 
 
 _CSS_URL = re.compile(r"""url\(\s*(['"]?)(.*?)\1\s*\)""", re.I)

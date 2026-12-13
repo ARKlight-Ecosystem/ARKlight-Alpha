@@ -109,6 +109,8 @@ not yet done.
 
 from __future__ import annotations
 
+from typing import override
+
 from arklight.backend.base import Backend
 from arklight.backend.html.attrs import (
     BEHAVIOR_PROP_ATTRS,
@@ -153,6 +155,7 @@ from arklight.ir.component_dispatch import resolve_backend_dispatch
 class HTMLBackend(Backend):
     name = "html"
 
+    @override
     def render(self, ir: WebsiteIR) -> dict[str, str]:
         # v0.060, Stage 3 (USER-DEFINED-COMPONENTS-IMPLEMENTATION.md):
         # resolve any `mode="registry"` component instance that has an

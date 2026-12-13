@@ -89,7 +89,7 @@ import threading
 import time
 import uuid
 from queue import Empty, Queue
-from typing import Any
+from typing import Any, override
 from urllib.parse import urlsplit
 
 from arklight.backend.base import Backend
@@ -240,6 +240,7 @@ class _ChannelBackend(Backend):
     def __init__(self, route: str | None = None) -> None:
         self._route = route
 
+    @override
     def render(self, ir: WebsiteIR) -> dict[str, str]:
         page = select_page(ir, self._route)
         schema = {

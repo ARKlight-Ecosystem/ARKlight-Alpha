@@ -24,6 +24,8 @@ of its own left in this file.
 
 from __future__ import annotations
 
+from typing import override
+
 from arklight.backend.base import Backend
 from arklight.backend.css.at_rules import (
     render_container_queries,
@@ -55,6 +57,7 @@ STYLESHEET_PATH = "styles.css"
 class CSSBackend(Backend):
     name = "css"
 
+    @override
     def render(self, ir: WebsiteIR) -> dict[str, str]:
         # v0.002 ships a single, site-wide stylesheet. Cascade order
         # matters: base rules, then `:root`/`@property` design tokens

@@ -72,7 +72,7 @@ import traceback
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, override
 
 from arklight.backend.base import Backend
 from arklight.cli import channel
@@ -215,10 +215,12 @@ class _LiveReloadBackend(Backend):
         # immediately after -- see the `app_shell` handling below.
         self._app_shell = False
 
+    @override
     def render(self, ir: WebsiteIR) -> dict[str, str]:
         self._app_shell = ir.app_shell
         return {}
 
+    @override
     def postprocess(self, output_files: dict[str, str]) -> dict[str, str]:
         # `Site(app_shell=True)` puts `hx-boost="true"` on `<body>`
         # (`arklight/backend/html/page_render.py`), so every same-

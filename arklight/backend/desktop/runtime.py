@@ -49,6 +49,7 @@ bottleneck a real site hits.
 
 from __future__ import annotations
 
+import itertools
 import re
 
 # GTK/WebKit soname suite this scaffold's Makefile probes for, newest
@@ -690,8 +691,12 @@ _BYTES_PER_LINE = 16
 
 def _c_byte_array_body(data: bytes) -> str:
     lines = []
-    for i in range(0, len(data), _BYTES_PER_LINE):
-        chunk = data[i : i + _BYTES_PER_LINE]
+    # `itertools.batched` (3.12+) replaces the manual `range(0, len(data),
+    # N)` slicing below it used to do. Note the wrinkle: batching a
+    # `bytes` object yields tuples of `int`s, not `bytes` slices -- same
+    # as what iterating a slice already gave `f"0x{b:02x}"` here, so
+    # this is a drop-in, not a behavior change.
+    for chunk in itertools.batched(data, _BYTES_PER_LINE):
         lines.append("    " + ", ".join(f"0x{b:02x}" for b in chunk) + ",")
     return "\n".join(lines)
 

@@ -92,6 +92,8 @@ from __future__ import annotations
 import posixpath
 import re
 from html import escape
+from pathlib import PurePosixPath
+from typing import override
 
 from arklight.backend.base import Backend
 from arklight.backend.html.routing import _output_path_for_route
@@ -233,7 +235,10 @@ def _relative_from(output_path: str, asset_path: str) -> str:
     already consumed, so there is no route to look up here. Same two
     lines of `posixpath` math either way."""
     current_dir = posixpath.dirname(output_path) or "."
-    return posixpath.relpath(asset_path, current_dir)
+    # `PurePosixPath(...).relative_to(..., walk_up=True)` (3.12+)
+    # instead of `posixpath.relpath` -- pure string/path math either
+    # way (no filesystem access), same "../"-walking result.
+    return str(PurePosixPath(asset_path).relative_to(current_dir, walk_up=True))
 
 
 class SEOBackend(Backend):
@@ -251,6 +256,7 @@ class SEOBackend(Backend):
     _author: str | None = None
     _og_image_generated: bool = False
 
+    @override
     def render(self, ir: WebsiteIR) -> dict[str, str]:
         files: dict[str, str] = {
             _ROBOTS_PATH: _render_robots_txt(base_url=ir.base_url),
@@ -263,6 +269,7 @@ class SEOBackend(Backend):
         self._og_image_generated = True
         return files
 
+    @override
     def postprocess(self, output_files: dict[str, str]) -> dict[str, str]:
         if not self._og_image_generated or _OG_IMAGE_PATH not in output_files:
             # `render()` never ran against this instance (e.g. a

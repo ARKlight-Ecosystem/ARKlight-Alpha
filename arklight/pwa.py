@@ -69,7 +69,7 @@ import json
 import posixpath
 import re
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import quote
 
 from arklight import experimental
@@ -219,7 +219,10 @@ def _relative_href(target_name: str, page_rel_path: str) -> str:
     uses for stylesheet/script hrefs, see
     `arklight.backend.html.render._relative_asset_path`."""
     current_dir = posixpath.dirname(page_rel_path) or "."
-    return posixpath.relpath(target_name, current_dir)
+    # `PurePosixPath(...).relative_to(..., walk_up=True)` (3.12+)
+    # instead of `posixpath.relpath` -- pure string/path math either
+    # way (no filesystem access), same "../"-walking result.
+    return str(PurePosixPath(target_name).relative_to(current_dir, walk_up=True))
 
 
 def _render_pwa_runtime() -> str:

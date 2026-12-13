@@ -78,15 +78,21 @@ class RankedResult:
     weights_used: dict[str, float] = field(default_factory=dict)
 
 
-def _lexical_similarity(query: str, name: str, tokens: tuple[str, ...]) -> float:
+def _lexical_similarity(
+    query: str, name: str, tokens: tuple[str, ...], query_tokens: frozenset[str]
+) -> float:
     """Whole-string ratio (`difflib.SequenceMatcher`) blended with
     token-set overlap (Jaccard), each in `[0, 1]`, combined `0.6/0.4`.
     Whole-string ratio catches typos/substrings; token overlap catches
     multi-word matches where the substrings don't line up character-
-    for-character (e.g. `"row tbl"` vs `"TableRow"`)."""
+    for-character (e.g. `"row tbl"` vs `"TableRow"`).
+
+    `query_tokens` is `tokenize(query)` precomputed once by `rank()`
+    and reused across every candidate -- the query itself never
+    changes within a single `rank()` call, so re-tokenizing it here
+    on every candidate was repeated work for an identical result."""
     whole = difflib.SequenceMatcher(None, query.lower(), name.lower()).ratio()
 
-    query_tokens = set(tokenize(query))
     name_tokens = set(tokens)
     if query_tokens or name_tokens:
         union = query_tokens | name_tokens
@@ -157,13 +163,16 @@ def rank(
 
     candidate_list = sorted(candidates)
     normalized_structural = _normalized_importance(candidate_list, importance)
+    # Computed once up front and reused for every candidate below --
+    # the query is fixed for the whole call, see `_lexical_similarity`.
+    query_tokens = frozenset(tokenize(query))
 
     results: list[RankedResult] = []
     for name in candidate_list:
         fact = knowledge.get(name)
         tokens = fact.tokens if fact is not None else tuple(tokenize(name))
 
-        lexical = _lexical_similarity(query, name, tokens)
+        lexical = _lexical_similarity(query, name, tokens, query_tokens)
         structural = normalized_structural.get(name, 0.0)
         usage = 0.0 if stats is None else _stats_usage_score(stats, name, now=now)
         known_typo = (
