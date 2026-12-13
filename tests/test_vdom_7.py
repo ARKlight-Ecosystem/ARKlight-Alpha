@@ -237,14 +237,9 @@ def test_list_of_repeat_over_empty_list_still_hoists_with_no_items():
     assert ul_html[ul_html.index(">") + 1 : -len("</ul>")] == ""
 
 
-def test_list_with_repeat_plus_a_static_sibling_keeps_the_div_wrapper():
-    # Scoped fix: only a *sole* Repeat(...) child gets hoisted onto the
-    # <ul>. A list mixing a Repeat with other static children has
-    # nowhere non-invasive to hoist to (the <ul> can't carry two
-    # independent data-ark-repeat values, and a static <li> sibling
-    # still needs somewhere to live), so this shape keeps today's
-    # <div>-wrapped behavior rather than silently doing something new
-    # and untested.
+def test_list_with_repeat_plus_a_static_sibling_stays_valid_markup():
+    # No element to hoist onto here, so the items are delimited by two
+    # <template> markers: no <div> between the <ul> and its <li>s.
     from arklight.api import Item, List
 
     tree = Page(
@@ -252,12 +247,15 @@ def test_list_with_repeat_plus_a_static_sibling_keeps_the_div_wrapper():
         List(
             Item("pinned"),
             Repeat("todos", template=lambda: Item(RepeatItem.value())),
+            Item("last"),
         ),
     )
     ir = _ir({"/": tree})
     html = HTMLBackend().render(ir)["index.html"]
-    assert "<div data-ark-repeat" in html
-    assert "<li>pinned</li>" in html
+    ul_html = html[html.index("<ul"):html.index("</ul>")]
+    assert "<div" not in ul_html
+    assert ul_html.index("<li>pinned</li>") < ul_html.index('<template data-ark-repeat="todos"')
+    assert "<li>a</li><template data-ark-repeat-end></template><li>last</li>" in ul_html
 
 
 def test_show_true_at_build_time_has_no_hidden_attribute():

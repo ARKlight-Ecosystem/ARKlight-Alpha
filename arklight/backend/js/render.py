@@ -363,7 +363,22 @@ def _walk(node: IRNode):
             yield from _walk(child)
 
 
-def _collect_usage(
+def _collect_usage(ir: WebsiteIR):
+    """`_scan_usage`, computed once per `WebsiteIR` object.
+
+    The JS backend and `sbom.txt` both need this answer for the same
+    build. It is stored on the IR itself, so it lives exactly as long
+    as the IR does. An IR's pages must not be mutated after the first
+    call; build a new one (e.g. `dataclasses.replace`) instead.
+    """
+    if ir._usage_cache is None:
+        ir._usage_cache = tuple(
+            frozenset(item) if isinstance(item, set) else item for item in _scan_usage(ir)
+        )
+    return ir._usage_cache
+
+
+def _scan_usage(
     ir: WebsiteIR,
 ) -> tuple[
     set[str],

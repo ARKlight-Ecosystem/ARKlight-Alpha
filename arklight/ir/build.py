@@ -190,12 +190,23 @@ class IRPage:
     query: list[tuple[str, str, str, str]] = field(default_factory=list)
 
 
+class UntrustedFetchOriginError(ValueError):
+    """An `Action.fetch_json` url targets a cross-origin host that isn't in
+    `Site(trusted_fetch_origins=[...])`. A mistake in the site, not a
+    compiler bug: `compile_site_file` reports it as a `CompileError`.
+    """
+
+
 @dataclass
 class WebsiteIR:
     """The full compiled site: every route, mapped to its IR tree."""
 
     site_name: str
     pages: list[IRPage] = field(default_factory=list)
+    # Memo for `arklight.backend.js.render._collect_usage`, so one build
+    # walks the tree once. `init=False`: `dataclasses.replace` starts
+    # fresh. Not part of the IR's identity or repr.
+    _usage_cache: tuple | None = field(default=None, init=False, repr=False, compare=False)
     # v0.042: site-wide custom CSS classes registered via `Site.style(...)`
     # -- name -> {css-property: value}. Structured input only (a plain
     # dict), never a raw CSS string, same boundary the rest of the
@@ -491,7 +502,7 @@ def _ark_node_to_ir_node(
             origin = f"{parsed.scheme}://{parsed.netloc}" if parsed.netloc else ""
             if not same_origin and origin not in trusted_fetch_origins:
                 allowed = ", ".join(trusted_fetch_origins) or "(none)"
-                raise ValueError(
+                raise UntrustedFetchOriginError(
                     f"Action.fetch_json(..., url={url!r}) at a {node.type!r} node "
                     f"targets {origin!r}, which isn't same-origin and isn't listed "
                     f"in Site(trusted_fetch_origins=[...]). Trusted fetch origins: "

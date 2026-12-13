@@ -78,9 +78,10 @@ from arklight.compiler.asset_check import (
 )
 from arklight.compiler.link_check import check_links, format_report as format_link_report
 from arklight.compiler.overdrive import ASSET_WAIVABLE, LINK_WAIVABLE, format_notice
+from arklight.compiler.a11y_check import warn_a11y_problems
 from arklight.compiler.sbom import build_sbom_text
 from arklight.ir import binary as binary_ir
-from arklight.ir.build import WebsiteIR, build_website_ir
+from arklight.ir.build import UntrustedFetchOriginError, WebsiteIR, build_website_ir
 from arklight.ir.components import ComponentError, collect_default_styles, expand_ark_ast
 from arklight.ir.normalize import normalize_ark_ast
 from arklight.ir.validate import ValidationError, validate_ark_ast, validate_provider
@@ -428,84 +429,87 @@ def compile_site_file(
         except ValueError as exc:
             raise CompileError(f"Invalid design-token override: {exc}") from exc
 
-    return build_website_ir(
-        site.name,
-        normalized,
-        custom_styles={**component_default_styles, **site.custom_styles},
-        media_queries=site.custom_media_queries,
-        experimental_usages=site.experimental_usages,
-        css_var_overrides=merged_css_var_overrides,
-        # Stage M7 (see docs/Foundational/DESIGN-NOTES.md's "Design
-        # record: Markdown as first-class content"):
-        # straight passthrough, same shape as `css_var_overrides`
-        # above -- `Site.__init__` already validated this against
-        # `MARKDOWN_PRESETS`, so nothing left to check here.
-        markdown_theme=site.markdown_theme,
-        lang=lang if lang is not None else site.lang,
-        # v0.048 Stage B: `responsive_style={...}` usages are only
-        # discovered while building the IR (see `build_website_ir`'s
-        # `on_warning` docstring), unlike `site.media_query(...)`
-        # calls, which are already known by this point and printed by
-        # the loop just above. This is that feature's own inline
-        # "[EXPERIMENTAL FEATURE ACTIVE]" detection point.
-        on_warning=log,
-        # Structural addendum (docs/Foundational/DESIGN-NOTES.md "CSS selector
-        # algebra + at-rule vocabulary"): straight passthroughs, same
-        # as `custom_styles`/`media_queries` above.
-        selector_rules=site.selector_rules,
-        keyframes=site.custom_keyframes,
-        font_faces=site.font_faces,
-        container_queries=site.container_queries,
-        supports_rules=site.supports_rules,
-        page_rules=site.page_rules,
-        style_imports=site.style_imports,
-        # htmx-4 (REFACTOR-INDEX.md [retired -- see CHANGELOG.md] row 9): straight
-        # passthrough, same shape as the CSS addendum fields above --
-        # no CLI flag equivalent (unlike `lang`/`css_var_overrides`),
-        # since app-shell navigation is a whole-site authoring
-        # decision the site file itself makes, not a per-build override.
-        app_shell=site.app_shell,
-        # EXPERIMENTAL (docs/Foundational/EXPERIMENTAL-APIS.md): straight passthrough,
-        # same shape as the CSS addendum fields above -- `build()` below
-        # is what actually runs these, after every backend's own
-        # render()+postprocess() pass.
-        raw_postprocessors=site.raw_postprocessors,
-        # Runtime policy enforcement (arklight/backend/html/csp.py):
-        # straight passthrough, same shape as `app_shell` above -- no
-        # CLI flag equivalent, for the same reason `app_shell` has none:
-        # this is a whole-site authoring decision, not a per-build
-        # override a CI invocation would plausibly want to flip.
-        # `strict_csp_override` (`arklight.config.py`'s "csp" section)
-        # wins over the site file's own `Site(strict_csp=...)` when the
-        # project's config explicitly set one -- `None` means the
-        # config had nothing to say, so the site file's own value
-        # passes through unchanged, same "outer override, absent by
-        # default" shape as `css_var_overrides`/`lang` above.
-        strict_csp=site.strict_csp if strict_csp_override is None else strict_csp_override,
-        trusted_script_origins=site.trusted_script_origins,
-        # EXPERIMENTAL (docs/Proposals/FETCH-HTTP-AS-PRIMITIVE-PROPOSAL.md):
-        # straight passthrough, same shape as `trusted_script_origins`
-        # just above -- `Site.__init__` already validated this list
-        # (arklight/api.py), nothing left to check here. Without this,
-        # `Site(trusted_fetch_origins=[...])` was silently never reaching
-        # `build_website_ir`, so every cross-origin `Action.fetch_json`
-        # url= was rejected regardless of what the site listed.
-        trusted_fetch_origins=site.trusted_fetch_origins,
-        devtools_console_reminder=devtools_console_reminder,
-        # `Provider` stage 2 of 6 (`v0.066`): straight passthrough, same
-        # shape as `app_shell`/`raw_postprocessors` above -- already
-        # validated by `validate_provider` a few lines up, in this same
-        # `build` call, before this IR-build stage runs.
-        provider=site.provider,
-        # Stage M9 pass (see docs/Foundational/DESIGN-NOTES.md's
-        # "Design record: Markdown as first-class content"):
-        # straight passthroughs of `Site(author=..., base_url=...)`,
-        # same shape as `markdown_theme`/`lang` above -- already
-        # validated by `Site.__init__`. `arklight.backend.seo.
-        # SEOBackend` is the only reader.
-        author=site.author,
-        base_url=site.base_url,
-    )
+    try:
+        return build_website_ir(
+            site.name,
+            normalized,
+            custom_styles={**component_default_styles, **site.custom_styles},
+            media_queries=site.custom_media_queries,
+            experimental_usages=site.experimental_usages,
+            css_var_overrides=merged_css_var_overrides,
+            # Stage M7 (see docs/Foundational/DESIGN-NOTES.md's "Design
+            # record: Markdown as first-class content"):
+            # straight passthrough, same shape as `css_var_overrides`
+            # above -- `Site.__init__` already validated this against
+            # `MARKDOWN_PRESETS`, so nothing left to check here.
+            markdown_theme=site.markdown_theme,
+            lang=lang if lang is not None else site.lang,
+            # v0.048 Stage B: `responsive_style={...}` usages are only
+            # discovered while building the IR (see `build_website_ir`'s
+            # `on_warning` docstring), unlike `site.media_query(...)`
+            # calls, which are already known by this point and printed by
+            # the loop just above. This is that feature's own inline
+            # "[EXPERIMENTAL FEATURE ACTIVE]" detection point.
+            on_warning=log,
+            # Structural addendum (docs/Foundational/DESIGN-NOTES.md "CSS selector
+            # algebra + at-rule vocabulary"): straight passthroughs, same
+            # as `custom_styles`/`media_queries` above.
+            selector_rules=site.selector_rules,
+            keyframes=site.custom_keyframes,
+            font_faces=site.font_faces,
+            container_queries=site.container_queries,
+            supports_rules=site.supports_rules,
+            page_rules=site.page_rules,
+            style_imports=site.style_imports,
+            # htmx-4 (REFACTOR-INDEX.md [retired -- see CHANGELOG.md] row 9): straight
+            # passthrough, same shape as the CSS addendum fields above --
+            # no CLI flag equivalent (unlike `lang`/`css_var_overrides`),
+            # since app-shell navigation is a whole-site authoring
+            # decision the site file itself makes, not a per-build override.
+            app_shell=site.app_shell,
+            # EXPERIMENTAL (docs/Foundational/EXPERIMENTAL-APIS.md): straight passthrough,
+            # same shape as the CSS addendum fields above -- `build()` below
+            # is what actually runs these, after every backend's own
+            # render()+postprocess() pass.
+            raw_postprocessors=site.raw_postprocessors,
+            # Runtime policy enforcement (arklight/backend/html/csp.py):
+            # straight passthrough, same shape as `app_shell` above -- no
+            # CLI flag equivalent, for the same reason `app_shell` has none:
+            # this is a whole-site authoring decision, not a per-build
+            # override a CI invocation would plausibly want to flip.
+            # `strict_csp_override` (`arklight.config.py`'s "csp" section)
+            # wins over the site file's own `Site(strict_csp=...)` when the
+            # project's config explicitly set one -- `None` means the
+            # config had nothing to say, so the site file's own value
+            # passes through unchanged, same "outer override, absent by
+            # default" shape as `css_var_overrides`/`lang` above.
+            strict_csp=site.strict_csp if strict_csp_override is None else strict_csp_override,
+            trusted_script_origins=site.trusted_script_origins,
+            # EXPERIMENTAL (docs/Proposals/FETCH-HTTP-AS-PRIMITIVE-PROPOSAL.md):
+            # straight passthrough, same shape as `trusted_script_origins`
+            # just above -- `Site.__init__` already validated this list
+            # (arklight/api.py), nothing left to check here. Without this,
+            # `Site(trusted_fetch_origins=[...])` was silently never reaching
+            # `build_website_ir`, so every cross-origin `Action.fetch_json`
+            # url= was rejected regardless of what the site listed.
+            trusted_fetch_origins=site.trusted_fetch_origins,
+            devtools_console_reminder=devtools_console_reminder,
+            # `Provider` stage 2 of 6 (`v0.066`): straight passthrough, same
+            # shape as `app_shell`/`raw_postprocessors` above -- already
+            # validated by `validate_provider` a few lines up, in this same
+            # `build` call, before this IR-build stage runs.
+            provider=site.provider,
+            # Stage M9 pass (see docs/Foundational/DESIGN-NOTES.md's
+            # "Design record: Markdown as first-class content"):
+            # straight passthroughs of `Site(author=..., base_url=...)`,
+            # same shape as `markdown_theme`/`lang` above -- already
+            # validated by `Site.__init__`. `arklight.backend.seo.
+            # SEOBackend` is the only reader.
+            author=site.author,
+            base_url=site.base_url,
+        )
+    except UntrustedFetchOriginError as exc:
+        raise CompileError(str(exc)) from exc
 
 
 def compile_arklight_file(
@@ -655,6 +659,8 @@ def build(
             strict_csp_override=strict_csp_override,
             devtools_console_reminder=devtools_console_reminder,
         )
+
+    warn_a11y_problems(ir)
 
     output_files: dict[str, str] = {}
     for backend in backends:

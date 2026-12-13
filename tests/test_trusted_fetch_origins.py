@@ -16,7 +16,7 @@ directly against `build_website_ir(...)`, built fine.
 import pytest
 
 from arklight.api import Action, Button, Heading, Page, Site, State
-from arklight.compiler.pipeline import compile_site_file
+from arklight.compiler.pipeline import CompileError, compile_site_file
 from arklight.ir.build import build_website_ir
 from arklight.ir.normalize import normalize_ark_ast
 from arklight.ir.validate import validate_ark_ast
@@ -116,5 +116,22 @@ def test_compile_site_file_honors_trusted_fetch_origins(tmp_path):
 def test_compile_site_file_still_rejects_unlisted_origin(tmp_path):
     path = write_site(tmp_path, _UNTRUSTED_SITE)
 
-    with pytest.raises(ValueError, match="trusted_fetch_origins"):
+    with pytest.raises(CompileError, match="trusted_fetch_origins"):
         compile_site_file(path)
+
+
+def test_untrusted_origin_is_reported_as_compile_error(tmp_path):
+    from arklight.compiler.pipeline import build
+
+    site = tmp_path / "site.py"
+    site.write_text(
+        "from arklight import *\n"
+        "site = Site('r')\n"
+        "@site.page('/')\n"
+        "def home():\n"
+        "    return Page(State('data', []), Button('go', on_click=Action.fetch_json(\n"
+        "        'data', url='https://api.example.com/x')), title='t')\n"
+    )
+    with pytest.raises(CompileError, match="trusted_fetch_origins"):
+        build(site, output_dir=tmp_path / "out")
+    assert not (tmp_path / "out").exists()

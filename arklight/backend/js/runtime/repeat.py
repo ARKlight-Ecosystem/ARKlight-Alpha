@@ -103,6 +103,54 @@ RENDER_REPEAT_JS = """  function arkAdoptVnode(vnode, realElm) {
     return snabbdom.h(spec.tag, data, children);
   }
 
+  // A list mixing Repeat(...) with other children: the items are the
+  // siblings between two <template> markers. Items are matched by value,
+  // as elsewhere; matched elements are moved, not rebuilt.
+  function arkRenderRepeatRange(start, spec, vnodes) {
+    var parent = start.parentNode;
+    var old = [];
+    var end = start.nextElementSibling;
+    while (end && !end.hasAttribute("data-ark-repeat-end")) {
+      old.push(end);
+      end = end.nextElementSibling;
+    }
+    if (!end) { throw new Error("list end marker is missing"); }
+    if (!start.__arkRepeatInit) {
+      // Server-rendered items are adopted by position.
+      old.forEach(function (elm, i) {
+        if (vnodes[i]) {
+          arkAdoptVnode(vnodes[i], elm);
+          elm.__arkVnode = vnodes[i];
+        }
+      });
+      start.__arkRepeatInit = true;
+    }
+    var next = vnodes.map(function (vnode, index) {
+      for (var i = 0; i < old.length; i++) {
+        if (old[i] && old[i].__arkVnode && old[i].__arkVnode.key === vnode.key) {
+          var kept = old[i];
+          old[i] = null;
+          // Patching runs the update hooks, so nested per-item
+          // attributes (a button's index) are refreshed too.
+          if (kept.__arkVnode !== vnode) { arkPatch(kept.__arkVnode, vnode); }
+          kept.__arkVnode = vnode;
+          return kept;
+        }
+      }
+      var placeholder = document.createElement(spec.tag);
+      parent.insertBefore(placeholder, end);
+      var created = arkPatch(placeholder, vnode).elm;
+      created.__arkVnode = vnode;
+      return created;
+    });
+    old.forEach(function (elm) { if (elm) { parent.removeChild(elm); } });
+    var cursor = end;
+    for (var j = next.length - 1; j >= 0; j--) {
+      if (next[j].nextSibling !== cursor) { parent.insertBefore(next[j], cursor); }
+      cursor = next[j];
+    }
+  }
+
   function renderRepeat(store) {
     document.querySelectorAll("[data-ark-repeat]").forEach(function (container) {
       // 0.06505: per-container guard (RUNTIME-ERROR-HANDLING-PROPOSAL.md,
@@ -113,6 +161,10 @@ RENDER_REPEAT_JS = """  function arkAdoptVnode(vnode, realElm) {
         var spec = JSON.parse(container.getAttribute("data-ark-repeat-template"));
         var list = store.get(name) || [];
         var vnodes = list.map(function (item, index) { return arkBuildRepeatVnode(spec, item, index); });
+        if (container.tagName === "TEMPLATE") {
+          arkRenderRepeatRange(container, spec, vnodes);
+          return;
+        }
         if (!container.__arkRepeatInit) {
           // First call: the server already rendered exactly these items --
           // adopt the real DOM as the baseline vnode tree instead of

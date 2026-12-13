@@ -421,6 +421,29 @@ def _render_node(
             )
             return f"<{tag}{attrs}{repeat_attrs}>{rendered_items}</{tag}>"
 
+    if tag in _LIST_CONTAINER_TAGS and any(
+        isinstance(child, IRNode) and child.type == "Repeat" for child in node.children
+    ):
+        # A `Repeat(...)` beside other children has no element to hoist
+        # onto, and a `<div>` wrapper is invalid inside a list. Its items
+        # are delimited by two `<template>` elements instead (allowed in
+        # `<ul>`/`<ol>`/`<dl>`); `renderRepeat` updates only that range.
+        parts = []
+        for i, child in enumerate(node.children):
+            child_path = f"{path}/{getattr(child, 'type', 'text')}[{i}]"
+            context = dict(current_route=current_route, route_to_path=route_to_path, page_state=page_state)
+            if not isinstance(child, IRNode):
+                parts.append(escape(str(child)))
+            elif child.type == "Repeat":
+                repeat_attrs, rendered_items = _repeat_attrs_and_items(child, path=child_path, **context)
+                parts.append(
+                    f"<template{repeat_attrs}></template>{rendered_items}"
+                    "<template data-ark-repeat-end></template>"
+                )
+            else:
+                parts.append(_render_node(child, path=child_path, **context))
+        return f"<{tag}{attrs}>{''.join(parts)}</{tag}>"
+
     inner = _render_children(
         node.children,
         current_route=current_route,

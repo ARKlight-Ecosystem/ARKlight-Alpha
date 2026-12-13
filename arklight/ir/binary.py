@@ -239,8 +239,20 @@ class _Reader:
                 f"{len(self._strings)} entries)"
             ) from exc
 
-    def json_ref(self) -> Any:
-        return json.loads(self.str_ref())
+    def json_ref(self) -> dict[str, Any]:
+        """Read a JSON-encoded mapping (node props, page state, computed
+        initials -- the only three things `_Writer.json_ref` is handed).
+        """
+        text = self.str_ref()  # outside the `try`: it raises its own error
+        try:
+            value = json.loads(text)
+        except ValueError as exc:
+            raise ArklightFormatError(f"corrupt .arklight JSON value: {exc}") from exc
+        if not isinstance(value, dict):
+            raise ArklightFormatError(
+                f"corrupt .arklight JSON value: expected an object, got {type(value).__name__}"
+            )
+        return value
 
     def at_end(self) -> bool:
         return self._pos >= len(self._data)
@@ -430,6 +442,13 @@ def decode_arklight(data: bytes) -> DecodedSite:
         for _ in range(header.string_count):
             (str_len,) = struct.unpack_from("<I", data, pos)
             pos += 4
+            # Slicing past the end returns a short string instead of
+            # failing, so check the declared length explicitly.
+            if str_len > len(data) - pos:
+                raise ArklightFormatError(
+                    f"truncated .arklight string table: entry declares {str_len} "
+                    f"bytes, {len(data) - pos} remain"
+                )
             strings.append(data[pos : pos + str_len].decode("utf-8"))
             pos += str_len
     except struct.error as exc:
@@ -447,7 +466,10 @@ def decode_arklight(data: bytes) -> DecodedSite:
     lang = r.str_ref()
     app_shell = bool(r.u8())
     page_count = r.u32()
-    pages = [_read_page(r) for _ in range(page_count)]
+    try:
+        pages = [_read_page(r) for _ in range(page_count)]
+    except RecursionError as exc:
+        raise ArklightFormatError("corrupt .arklight file: nested too deeply") from exc
 
     if not r.at_end():  # pragma: no cover -- corrupt/truncated-oddly file
         raise ArklightFormatError("trailing bytes after the last page")
