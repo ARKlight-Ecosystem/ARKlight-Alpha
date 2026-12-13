@@ -140,6 +140,20 @@ def _evaluate_predicate(predicate: PredicateRef, *, page_state: dict) -> bool:
     return (not value) if predicate.kind == "falsy" else bool(value)
 
 
+def _show_predicate_json(node: IRNode) -> str:
+    """The `data-ark-show` payload shared by every shape `Show(...)` can
+    render as -- factored out so a bare `Show`, a hoisted `<ul>`, and a
+    `<template>`-delimited range (see `_render_node`'s list-hoisting
+    special case) all emit byte-for-byte the same predicate spec."""
+    predicate = node.props["predicate"]
+    spec = {"kind": predicate.kind, "names": list(predicate.names)}
+    if predicate.args:
+        # `v0.066`: `one_of`'s literal `values`. Only emitted when
+        # present, so every pre-existing kind's markup is unchanged.
+        spec["args"] = predicate.args
+    return escape(json.dumps(spec), quote=True)
+
+
 def _render_show(
     node: IRNode, *, current_route: str, route_to_path: dict[str, str], page_state: dict, path: str = "root"
 ) -> str:
@@ -156,15 +170,16 @@ def _render_show(
     right thing with zero client-side help -- `renderShow`
     (`arklight/backend/js/runtime/show.py`) just keeps `hidden` in sync
     with `predicate` after that.
+
+    This bare form always wraps in a `<div>`. When a `Show(...)` is the
+    sole child, or sits beside other children, of a `List`/
+    `OrderedList`/`DescriptionList` (`<ul>`/`<ol>`/`<dl>`), `_render_node`
+    intercepts it before it ever reaches here -- a `<div>` wrapper there
+    is the same confirmed invalid-markup/accessibility defect
+    `_render_repeat`'s docstring describes for `Repeat(...)`.
     """
-    predicate = node.props["predicate"]
-    spec = {"kind": predicate.kind, "names": list(predicate.names)}
-    if predicate.args:
-        # `v0.066`: `one_of`'s literal `values`. Only emitted when
-        # present, so every pre-existing kind's markup is unchanged.
-        spec["args"] = predicate.args
-    predicate_json = escape(json.dumps(spec), quote=True)
-    visible = _evaluate_predicate(predicate, page_state=page_state)
+    predicate_json = _show_predicate_json(node)
+    visible = _evaluate_predicate(node.props["predicate"], page_state=page_state)
     hidden_attr = "" if visible else " hidden"
     inner = _render_children(
         node.children,
@@ -174,6 +189,26 @@ def _render_show(
         path=path,
     )
     return f'<div data-ark-show="{predicate_json}"{hidden_attr}>{inner}</div>'
+
+
+def _inject_hidden_attr(html: str) -> str:
+    """Adds a plain `hidden` attribute to the opening tag of an
+    already-rendered single root element -- `<li>x</li>` becomes
+    `<li hidden>x</li>`, `<br />` becomes `<br hidden />`. Used to give
+    each of a `Show(...)`'s own top-level children the same initial
+    visibility its usual `<div data-ark-show=...>` wrapper would carry,
+    for the one shape where that wrapper is not valid markup (a
+    `Show(...)` beside other children inside a `<ul>`/`<ol>`/`<dl>`,
+    `_render_node`'s list-hoisting special case below) and so there is
+    no single element to put it on instead. Safe to find the first `>`
+    this way because every attribute and text value reaching here is
+    already HTML-escaped, so a literal `>` cannot appear before the
+    real one that closes the opening tag.
+    """
+    gt = html.index(">")
+    if gt > 0 and html[gt - 1] == "/":
+        return f"{html[:gt - 1]}hidden />{html[gt + 1:]}"
+    return f"{html[:gt]} hidden>{html[gt + 1:]}"
 
 
 def _substitute_item_refs(node: IRNode, *, item, index: int) -> IRNode:
@@ -420,14 +455,42 @@ def _render_node(
                 path=f"{path}/Repeat[0]",
             )
             return f"<{tag}{attrs}{repeat_attrs}>{rendered_items}</{tag}>"
+        if isinstance(only_child, IRNode) and only_child.type == "Show":
+            # Same defect, same fix, as the `Repeat` hoist just above,
+            # for the identical `List(Show(...))` shape: a `<div
+            # data-ark-show=...>` wrapper is invalid directly inside
+            # `<ul>`/`<ol>`/`<dl>`. Hoisting `data-ark-show` (and the
+            # initial `hidden` attribute) onto the `<ul>`/`<ol>`/`<dl>`
+            # itself keeps every child a direct `<li>`/`<dt>`/`<dd>` --
+            # valid markup -- and needs no change to `renderShow`
+            # (`arklight/backend/js/runtime/show.py`): it already
+            # toggles `.hidden` on whatever single element carries
+            # `[data-ark-show]`, whatever tag that element is.
+            show_predicate_json = _show_predicate_json(only_child)
+            show_visible = _evaluate_predicate(only_child.props["predicate"], page_state=page_state)
+            show_hidden_attr = "" if show_visible else " hidden"
+            inner = _render_children(
+                only_child.children,
+                current_route=current_route,
+                route_to_path=route_to_path,
+                page_state=page_state,
+                path=f"{path}/Show[0]",
+            )
+            return f'<{tag}{attrs} data-ark-show="{show_predicate_json}"{show_hidden_attr}>{inner}</{tag}>'
 
     if tag in _LIST_CONTAINER_TAGS and any(
-        isinstance(child, IRNode) and child.type == "Repeat" for child in node.children
+        isinstance(child, IRNode) and child.type in ("Repeat", "Show") for child in node.children
     ):
-        # A `Repeat(...)` beside other children has no element to hoist
-        # onto, and a `<div>` wrapper is invalid inside a list. Its items
-        # are delimited by two `<template>` elements instead (allowed in
-        # `<ul>`/`<ol>`/`<dl>`); `renderRepeat` updates only that range.
+        # A `Repeat(...)`/`Show(...)` beside other children has no single
+        # element to hoist onto, and a `<div>` wrapper is invalid inside
+        # a list. `Repeat`'s items are delimited by two `<template>`
+        # elements (just below); `Show`'s children get the equivalent
+        # treatment -- a `<template data-ark-show=...>` marker, the
+        # children themselves (each carrying its own `hidden` attribute,
+        # since there's no single wrapper left to put one `hidden` on),
+        # then a `<template data-ark-show-end>` marker. `renderShow`
+        # walks that same range and toggles each child's `hidden`
+        # individually (see that module for why).
         parts = []
         for i, child in enumerate(node.children):
             child_path = f"{path}/{getattr(child, 'type', 'text')}[{i}]"
@@ -439,6 +502,32 @@ def _render_node(
                 parts.append(
                     f"<template{repeat_attrs}></template>{rendered_items}"
                     "<template data-ark-repeat-end></template>"
+                )
+            elif child.type == "Show":
+                show_predicate_json = _show_predicate_json(child)
+                show_visible = _evaluate_predicate(child.props["predicate"], page_state=page_state)
+                rendered_grandchildren = []
+                for j, grandchild in enumerate(child.children):
+                    grandchild_path = f"{child_path}/{getattr(grandchild, 'type', 'text')}[{j}]"
+                    if isinstance(grandchild, IRNode):
+                        rendered_grandchild = _render_node(grandchild, path=grandchild_path, **context)
+                        if not show_visible:
+                            rendered_grandchild = _inject_hidden_attr(rendered_grandchild)
+                    else:
+                        # A literal text child has no element to carry its
+                        # own `hidden` attribute -- a real, narrow
+                        # limitation (same spirit as `_repeat_template_spec`'s
+                        # documented one for client-side-only Repeat
+                        # construction): initial visibility can't be set
+                        # server-side for a bare string here. The expected
+                        # shape is element (`<li>`/`<dt>`/`<dd>`) children,
+                        # same as any other list content.
+                        rendered_grandchild = escape(str(grandchild))
+                    rendered_grandchildren.append(rendered_grandchild)
+                parts.append(
+                    f'<template data-ark-show="{show_predicate_json}"></template>'
+                    f"{''.join(rendered_grandchildren)}"
+                    "<template data-ark-show-end></template>"
                 )
             else:
                 parts.append(_render_node(child, path=child_path, **context))

@@ -105,8 +105,11 @@ RENDER_REPEAT_JS = """  function arkAdoptVnode(vnode, realElm) {
 
   // A list mixing Repeat(...) with other children: the items are the
   // siblings between two <template> markers. Items are matched by value,
-  // as elsewhere; matched elements are moved, not rebuilt.
-  function arkRenderRepeatRange(start, spec, vnodes) {
+  // as elsewhere; matched elements are moved, not rebuilt. `originalItems`
+  // is `name`'s server-rendered (pre-persist) value when a persisted
+  // State(...) overrode it before this first ran -- see `renderRepeat`'s
+  // call site and its comment for why that matters here.
+  function arkRenderRepeatRange(start, spec, vnodes, originalItems) {
     var parent = start.parentNode;
     var old = [];
     var end = start.nextElementSibling;
@@ -116,11 +119,24 @@ RENDER_REPEAT_JS = """  function arkAdoptVnode(vnode, realElm) {
     }
     if (!end) { throw new Error("list end marker is missing"); }
     if (!start.__arkRepeatInit) {
-      // Server-rendered items are adopted by position.
+      // Bugfix: the real elements here were rendered from `originalItems`
+      // (the store's pre-persist value), not from `vnodes` (its current,
+      // possibly-persisted one) -- adopting `vnodes[i]` directly, as this
+      // used to do unconditionally, stamps each element's `__arkVnode`
+      // with a key that may not match what's actually on screen, so the
+      // key-matching loop just below wrongly treats it as already
+      // up to date and never patches it. Building the adopted baseline
+      // from `originalItems` instead keeps every key honest, so that
+      // loop's own existing by-key diff -- unchanged below -- corrects
+      // any real difference, same as it already does for an
+      // Action.append(...)/Action.remove(...) later.
+      var baseline = originalItems
+        ? originalItems.map(function (item, index) { return arkBuildRepeatVnode(spec, item, index); })
+        : vnodes;
       old.forEach(function (elm, i) {
-        if (vnodes[i]) {
-          arkAdoptVnode(vnodes[i], elm);
-          elm.__arkVnode = vnodes[i];
+        if (baseline[i]) {
+          arkAdoptVnode(baseline[i], elm);
+          elm.__arkVnode = baseline[i];
         }
       });
       start.__arkRepeatInit = true;
@@ -161,51 +177,56 @@ RENDER_REPEAT_JS = """  function arkAdoptVnode(vnode, realElm) {
         var spec = JSON.parse(container.getAttribute("data-ark-repeat-template"));
         var list = store.get(name) || [];
         var vnodes = list.map(function (item, index) { return arkBuildRepeatVnode(spec, item, index); });
+        // Bugfix: `State(..., persist=True)` can override `name`'s value
+        // (see `runtime/state.py`'s `initState()`) before this first ever
+        // runs, so the real DOM here was rendered from a different list
+        // than `list`/`vnodes` above, even when the two happen to be the
+        // same length. `store.__arkPersistedOriginals[name]`, when
+        // present, is that server-rendered value -- `null` otherwise, so
+        // the ordinary (far more common) unpersisted-or-unchanged case
+        // keeps building its hydration baseline straight from `vnodes`,
+        // exactly as before.
+        var persistedOriginals = store.__arkPersistedOriginals || {};
+        var originalItems = Object.prototype.hasOwnProperty.call(persistedOriginals, name)
+          ? (persistedOriginals[name] || [])
+          : null;
         if (container.tagName === "TEMPLATE") {
-          arkRenderRepeatRange(container, spec, vnodes);
+          arkRenderRepeatRange(container, spec, vnodes, originalItems);
           return;
         }
         if (!container.__arkRepeatInit) {
-          // First call: the server already rendered exactly these items --
-          // adopt the real DOM as the baseline vnode tree instead of
-          // patching, so hydration never duplicates or discards
-          // server-rendered content. Every later call (after a real
-          // Action.append(...)/Action.remove(...)) patches for real.
-          //
-          // That "exactly these items" assumption can be false on the
-          // very first call, though: `list`/`vnodes` come from the
-          // store's *current* value for `name`, and `State(...,
-          // persist=True)` overrides that value from localStorage
-          // before this ever runs (see runtime/state.py's
-          // `initState()`) -- so a returning visitor's stored list can
-          // be a different length than what the server just rendered
-          // for a fresh, unpersisted `initial=`. Adopting past the
-          // shorter side only was leaving the mismatch as a silent
-          // baseline: extra items the persisted list added were
-          // recorded in `__arkVnode` as already on-screen (with no
-          // real `.elm` behind them) without ever actually being
-          // added to the DOM, and an item the persisted list dropped
-          // was left rendered with nothing telling `__arkVnode` it was
-          // still there -- either way, nothing visibly changed until
-          // some later Action.*(...) triggered a real `arkPatch`
-          // against that already-wrong baseline. Adopting only the
-          // overlap, then patching for real when the lengths disagree,
-          // makes the DOM match the store on this very first render
-          // instead of waiting on a mutation that may never come.
+          // First call: the server rendered this container from
+          // `originalItems` (or, absent a persisted override, from this
+          // same `list`) -- adopt *that* as the baseline vnode tree
+          // instead of patching directly, so hydration never duplicates
+          // or discards server-rendered content. Every later call (after
+          // a real Action.append(...)/Action.remove(...), or a persisted
+          // value that genuinely differs from what got rendered) then
+          // runs a real `arkPatch` from that honest baseline to the
+          // current `vnodes`, which correctly creates/moves/removes/
+          // updates by key -- including, now, an item whose *content*
+          // changed without the list's length changing, which adopting
+          // `vnodes` itself as its own baseline (as this used to do
+          // unconditionally) could never detect: patching a vnode tree
+          // against literally the same objects it was built to compare
+          // against is always a silent no-op, whatever the real DOM
+          // underneath happens to still show.
           var real = container.children;
-          var overlapLength = Math.min(vnodes.length, real.length);
+          var baselineItems = originalItems !== null ? originalItems : list;
+          var baselineVnodes = baselineItems === list
+            ? vnodes
+            : baselineItems.map(function (item, index) { return arkBuildRepeatVnode(spec, item, index); });
+          var overlapLength = Math.min(baselineVnodes.length, real.length);
           for (var i = 0; i < overlapLength; i++) {
-            arkAdoptVnode(vnodes[i], real[i]);
+            arkAdoptVnode(baselineVnodes[i], real[i]);
           }
-          var adopted = snabbdom.h(arkSelectorFor(container), {}, vnodes.slice(0, overlapLength));
+          var adopted = snabbdom.h(arkSelectorFor(container), {}, baselineVnodes.slice(0, overlapLength));
           adopted.elm = container;
           container.__arkVnode = adopted;
           container.__arkRepeatInit = true;
-          if (vnodes.length !== real.length) {
-            var reconciled = snabbdom.h(arkSelectorFor(container), {}, vnodes);
-            arkPatch(container.__arkVnode, reconciled);
-            container.__arkVnode = reconciled;
-          }
+          var target = snabbdom.h(arkSelectorFor(container), {}, vnodes);
+          arkPatch(container.__arkVnode, target);
+          container.__arkVnode = target;
           return;
         }
         var next = snabbdom.h(arkSelectorFor(container), {}, vnodes);

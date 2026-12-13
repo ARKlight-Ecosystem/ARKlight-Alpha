@@ -84,7 +84,24 @@ RENDER_SHOW_JS = """  function arkEvalPredicate(store, spec) {
       // 0.06505: per-element guard (RUNTIME-ERROR-HANDLING-PROPOSAL.md, 3a).
       try {
         var spec = JSON.parse(el.getAttribute("data-ark-show"));
-        el.hidden = !arkEvalPredicate(store, spec);
+        var visible = arkEvalPredicate(store, spec);
+        if (el.tagName === "TEMPLATE") {
+          // `Show(...)` beside other children inside a `<ul>`/`<ol>`/
+          // `<dl>` (see `page_render.py`'s mixed-children list branch):
+          // there's no single element left to hide, so `data-ark-show`
+          // sits on a `<template>` start marker instead, and the real
+          // elements it covers are its siblings up to the matching
+          // `<template data-ark-show-end>` marker. Toggle `hidden` on
+          // each of those directly; the markers themselves render
+          // nothing, so they need no attribute of their own.
+          var sib = el.nextElementSibling;
+          while (sib && !(sib.tagName === "TEMPLATE" && sib.hasAttribute("data-ark-show-end"))) {
+            sib.hidden = !visible;
+            sib = sib.nextElementSibling;
+          }
+          return;
+        }
+        el.hidden = !visible;
       } catch (err) {
         arkReportError("A conditional section on this page couldn't be updated -- it may be showing stale content.", err);
       }

@@ -286,6 +286,107 @@ def test_show_falsy_predicate_inverts_the_check():
     assert "hidden" not in html[i : i + 120]
 
 
+def test_list_of_show_has_no_div_wrapper_between_ul_and_li():
+    # Same defect, same fix, as `List(Repeat(...))` above: a bare
+    # `Show(...)` always wraps in a `<div>`, which is invalid directly
+    # inside `<ul>`/`<ol>`/`<dl>`. The fix hoists `data-ark-show` (and
+    # the initial `hidden` attribute) onto the `<ul>` itself instead of
+    # introducing a wrapper.
+    from arklight.api import Item, List
+
+    tree = Page(
+        State("flag", True),
+        List(Show(Predicate.truthy("flag"), Item("a"), Item("b"))),
+    )
+    ir = _ir({"/": tree})
+    html = HTMLBackend().render(ir)["index.html"]
+    assert "<div data-ark-show" not in html
+    i = html.index("<ul")
+    j = html.index("</ul>")
+    ul_html = html[i : j + len("</ul>")]
+    assert 'data-ark-show="' in ul_html
+    assert ul_html.startswith("<ul ")
+    # Every direct child between the opening <ul ...> tag and the
+    # first <li> is nothing but the <li>s themselves -- no other
+    # element interposed.
+    inner = ul_html[ul_html.index(">") + 1 : -len("</ul>")]
+    assert inner == "<li>a</li><li>b</li>"
+
+
+def test_list_of_show_false_at_build_time_hides_the_whole_ul():
+    from arklight.api import Item, List
+
+    tree = Page(
+        State("flag", False),
+        List(Show(Predicate.truthy("flag"), Item("a"))),
+    )
+    ir = _ir({"/": tree})
+    html = HTMLBackend().render(ir)["index.html"]
+    i = html.index("<ul")
+    j = html.index("</ul>")
+    ul_html = html[i : j + len("</ul>")]
+    assert " hidden" in ul_html[: ul_html.index(">")]
+    # Content is still present -- there's no way for JS to "reveal"
+    # content the server never sent.
+    assert "<li>a</li>" in ul_html
+
+
+def test_ordered_list_and_description_list_of_show_also_get_hoisted():
+    from arklight.api import DescriptionList, Item, List, OrderedList
+
+    for list_component, tag in ((List, "ul"), (OrderedList, "ol"), (DescriptionList, "dl")):
+        tree = Page(
+            State("flag", True),
+            list_component(Show(Predicate.truthy("flag"), Item("a"))),
+        )
+        ir = _ir({"/": tree})
+        html = HTMLBackend().render(ir)["index.html"]
+        assert "<div data-ark-show" not in html
+        assert f'<{tag} data-ark-show="' in html
+
+
+def test_list_with_show_plus_a_static_sibling_stays_valid_markup():
+    # No element to hoist onto here, so Show's children are delimited
+    # by two <template> markers, each carrying its own `hidden`
+    # attribute instead of one shared wrapper -- same reasoning as
+    # `Repeat`'s equivalent mixed-children case above.
+    from arklight.api import Item, List
+
+    tree = Page(
+        State("flag", False),
+        List(
+            Item("pinned"),
+            Show(Predicate.truthy("flag"), Item("a"), Item("b")),
+            Item("last"),
+        ),
+    )
+    ir = _ir({"/": tree})
+    html = HTMLBackend().render(ir)["index.html"]
+    ul_html = html[html.index("<ul"):html.index("</ul>")]
+    assert "<div" not in ul_html
+    assert ul_html.index("<li>pinned</li>") < ul_html.index('<template data-ark-show="')
+    assert "<template data-ark-show-end></template>" in ul_html
+    assert "<li hidden>a</li><li hidden>b</li>" in ul_html
+    assert ul_html.index("<template data-ark-show-end></template>") < ul_html.index("<li>last</li>")
+
+
+def test_list_with_show_plus_a_static_sibling_true_at_build_time_has_no_hidden_items():
+    from arklight.api import Item, List
+
+    tree = Page(
+        State("flag", True),
+        List(
+            Item("pinned"),
+            Show(Predicate.truthy("flag"), Item("a")),
+        ),
+    )
+    ir = _ir({"/": tree})
+    html = HTMLBackend().render(ir)["index.html"]
+    ul_html = html[html.index("<ul"):html.index("</ul>")]
+    assert "<li>a</li>" in ul_html
+    assert "<li hidden>a</li>" not in ul_html
+
+
 # ---------------------------------------------------------------------------
 # JS backend
 # ---------------------------------------------------------------------------
@@ -309,6 +410,18 @@ def test_show_ships_render_show_only_when_used():
     assert "function renderShow" in js_with
     assert "renderShow(arkStore)" in js_with
     assert "function renderShow" not in js_without
+
+
+def test_render_show_handles_template_delimited_range():
+    # The mixed-children `List(..., Show(...), ...)` shape renders
+    # `data-ark-show` on a <template> marker (there's no single element
+    # left to hoist onto); `renderShow` must walk that marker's
+    # siblings up to the matching end marker rather than only ever
+    # toggling the element that carries the attribute itself.
+    ir = _ir({"/": Page(State("flag", True), Show(Predicate.truthy("flag"), Text("hi")))})
+    js = list(JSBackend().render(ir).values())[0]
+    assert "data-ark-show-end" in js
+    assert "nextElementSibling" in js
 
 
 def test_repeat_pulls_in_snabbdom_core_via_has_state():

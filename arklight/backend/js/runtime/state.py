@@ -345,6 +345,16 @@ INIT_STATE_JS = """  function initState() {
       // saved before this fix (under the raw, un-normalized pathname)
       // is tried second as a fallback.
       var persistPath = location.pathname.replace(/\\/index\\.html$/, "/");
+      // Bugfix: a persisted key's override below replaces `initial[key]`
+      // in place, so by the time `renderRepeat` ever sees this state the
+      // server-rendered (pre-persist) value is gone -- it has no way to
+      // tell "the DOM already matches the store" (the assumption its
+      // hydration fast path depends on) from "a returning visitor's
+      // saved list silently replaced what the server rendered." Record
+      // the original value alongside the override, keyed by name, so a
+      // consumer that needs to know what the *markup* actually shows
+      // (as opposed to what the store now holds) still can.
+      var persistedOriginals = {};
       persist.forEach(function (key) {
         try {
           var candidates = ["ark:" + persistPath + ":" + key];
@@ -355,7 +365,10 @@ INIT_STATE_JS = """  function initState() {
           for (var i = 0; saved === null && i < candidates.length; i++) {
             saved = localStorage.getItem(candidates[i]);
           }
-          if (saved !== null) { initial[key] = JSON.parse(saved); }
+          if (saved !== null) {
+            persistedOriginals[key] = initial[key];
+            initial[key] = JSON.parse(saved);
+          }
         } catch (err) {
           // Private browsing, quota, or a hand-edited non-JSON value:
           // fall back to the server-rendered initial value for this
@@ -370,7 +383,10 @@ INIT_STATE_JS = """  function initState() {
       persistGlobal.forEach(function (key) {
         try {
           var savedGlobal = localStorage.getItem("ark:global:" + key);
-          if (savedGlobal !== null) { initial[key] = JSON.parse(savedGlobal); }
+          if (savedGlobal !== null) {
+            persistedOriginals[key] = initial[key];
+            initial[key] = JSON.parse(savedGlobal);
+          }
         } catch (err) {
           // Same degrade-quietly discipline as plain `persist`'s own
           // override step above -- this key just doesn't persist.
@@ -404,6 +420,11 @@ INIT_STATE_JS = """  function initState() {
         });
       }
       var store = createState(initial, computed);
+      // Bugfix: `renderRepeat`'s first call needs this to tell a list
+      // whose persisted value genuinely replaced the server-rendered
+      // one (where the "adopt the DOM as-is" fast path is unsound)
+      // from the common case (where it's exactly right).
+      store.__arkPersistedOriginals = persistedOriginals;
       if (typeof window !== "undefined" && window.matchMedia) {
         media.forEach(function (entry) {
           try {
