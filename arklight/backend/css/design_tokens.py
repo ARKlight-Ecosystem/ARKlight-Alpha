@@ -134,6 +134,33 @@ ROOT_VAR_SYNTAX: dict[str, str] = {
 }
 
 
+# Bugfix: the default stylesheet had no `prefers-color-scheme: dark`
+# handling at all -- every `--ark-*` color token above kept its light
+# value regardless of the visitor's OS/browser preference. This table
+# gives each color token (layout tokens like `--ark-max-width` have no
+# "dark" equivalent and are intentionally absent) a dark counterpart;
+# `render_dark_mode_overrides` below emits them as a
+# `@media (prefers-color-scheme: dark) { :root { ... } }` block, which
+# wins the cascade over the plain `:root` block above it (same
+# specificity, declared later in the sheet) without requiring a site
+# author to add a `.dark` class or opt in to anything. A site's own
+# `Site(bg=..., accent=...)` overrides (`overrides` in both functions
+# below) still apply as the *light*-mode value -- this table only
+# supplies what that same token should become once the dark media
+# query matches, so an explicit override and dark-mode support aren't
+# mutually exclusive.
+DARK_MODE_OVERRIDES: dict[str, str] = {
+    "--ark-bg": "#15151a",
+    "--ark-text": "#e8e8f0",
+    "--ark-muted": "#a8a8bd",
+    "--ark-accent": "#7c76f0",
+    "--ark-accent-hover": "#938df2",
+    "--ark-border": "#35354a",
+    "--ark-code-bg": "rgba(255, 255, 255, 0.08)",
+    "--ark-button-text": "#ffffff",
+}
+
+
 def render_root_and_property_rules(overrides: dict[str, str]) -> str:
     """
     Generate the `:root { --ark-*: ...; }` block plus one `@property`
@@ -164,3 +191,26 @@ def render_root_and_property_rules(overrides: dict[str, str]) -> str:
         )
 
     return "\n".join(root_lines) + "\n\n" + "\n\n".join(property_blocks)
+
+
+def render_dark_mode_overrides(overrides: dict[str, str]) -> str:
+    """
+    Generate the `@media (prefers-color-scheme: dark) { :root { ... } }`
+    block for every token in `DARK_MODE_OVERRIDES`, merging `overrides`
+    (the same `ir.css_var_overrides` passed to
+    `render_root_and_property_rules`) over it first -- so a site that
+    explicitly sets `Site(bg="#101010")` keeps that exact color in dark
+    mode too, rather than this table silently replacing it. Only keys
+    present in `DARK_MODE_OVERRIDES` are ever emitted here: a site
+    overriding a token with no dark counterpart (e.g.
+    `--ark-max-width`) has nothing dark-mode-specific to say about it,
+    so it's left alone -- same light-mode value in both color schemes,
+    which is correct for a layout token.
+    """
+    lines = ["@media (prefers-color-scheme: dark) {", "  :root {"]
+    for var_name, dark_default in DARK_MODE_OVERRIDES.items():
+        value = overrides.get(var_name, dark_default)
+        lines.append(f"    {var_name}: {value};")
+    lines.append("  }")
+    lines.append("}")
+    return "\n".join(lines)

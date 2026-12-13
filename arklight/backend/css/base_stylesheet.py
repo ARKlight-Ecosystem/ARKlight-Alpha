@@ -291,7 +291,17 @@ input, textarea, select {
   font: inherit;
   color: var(--ark-text);
   background: var(--ark-bg);
-  border: 1px solid var(--ark-border);
+  /* Bugfix: `--ark-border` (#e5e5f0) is a *decorative* divider color --
+     against the default white `--ark-bg` it computes to only ~1.25:1,
+     well under WCAG 1.4.11's 3:1 minimum for non-text UI-component
+     contrast, which applies to form-control boundaries like this one.
+     `--ark-muted` is already a real, documented token (6.56:1 against
+     white) meant for exactly this kind of "needs to be readable, not
+     just decorative" role, so form controls borrow it here instead of
+     introducing a brand-new token for the same job. Decorative borders
+     (cards, tables, dividers) are unaffected -- they keep
+     `--ark-border` as before. */
+  border: 1px solid var(--ark-muted);
   border-radius: 6px;
   padding: 0.55em 0.75em;
   width: 100%;
@@ -570,5 +580,33 @@ map, area {
   padding: 0.9em 1.1em;
   margin: 1em 0;
   background: var(--ark-border);
+}
+"""
+
+# Bugfix: the default stylesheet had no `prefers-reduced-motion`
+# handling at all -- every transition/animation (the `.button`
+# hover's `transition: background 0.15s ease;` above, plus anything a
+# site adds via `site.keyframes(...)`/`@keyframes`, see at_rules.py)
+# played unconditionally, with no way for a visitor who has asked
+# their OS to minimize motion to opt out short of overriding every
+# rule themselves. This is the standard universal override (the same
+# shape recommended by web.dev/MDN): rather than hunting down and
+# conditionalizing each individual `transition`/`animation` property
+# by hand -- fragile, since it has to be kept in sync with every rule
+# added here or by a site author later -- it collapses every
+# animation/transition duration to effectively zero and forces a
+# single iteration, for every element, whenever the media feature
+# matches. `scroll-behavior: auto` similarly defeats `scroll-smooth`-
+# style CSS scrolling for the same visitors. Emitted last (see
+# render.py) so nothing after it in the cascade can reintroduce motion
+# this query is meant to suppress.
+REDUCED_MOTION_CSS = """\
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 """

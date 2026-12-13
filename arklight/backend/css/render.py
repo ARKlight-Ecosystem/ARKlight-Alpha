@@ -36,13 +36,20 @@ from arklight.backend.css.at_rules import (
     render_selector_rules,
     render_supports_rules,
 )
-from arklight.backend.css.base_stylesheet import BASE_CSS_BODY, BASE_CSS_HEADER
+from arklight.backend.css.base_stylesheet import (
+    BASE_CSS_BODY,
+    BASE_CSS_HEADER,
+    REDUCED_MOTION_CSS,
+)
 from arklight.backend.css.custom_styles import (
     render_custom_styles,
     render_media_queries,
     render_responsive_styles,
 )
-from arklight.backend.css.design_tokens import render_root_and_property_rules
+from arklight.backend.css.design_tokens import (
+    render_dark_mode_overrides,
+    render_root_and_property_rules,
+)
 from arklight.backend.css.markdown_defaults import MARKDOWN_CSS_BODY, MARKDOWN_CSS_HEADER
 from arklight.backend.css.markdown_presets import MARKDOWN_PRESETS, MARKDOWN_PRESETS_HEADER
 from arklight.ir.build import WebsiteIR
@@ -124,6 +131,16 @@ class CSSBackend(Backend):
             + "\n"
             + render_root_and_property_rules(ir.css_var_overrides)
             + "\n\n"
+            # Bugfix (missing dark-mode support): same cascade tier as
+            # the plain `:root` block just above -- a
+            # `prefers-color-scheme: dark` media query re-declaring the
+            # same `--ark-*` custom properties under `:root` wins
+            # against the unconditional block above it (same
+            # specificity, declared later), with no class toggle or
+            # site-author opt-in required. See design_tokens.py's
+            # `DARK_MODE_OVERRIDES` module comment.
+            + render_dark_mode_overrides(ir.css_var_overrides)
+            + "\n\n"
             + BASE_CSS_BODY
             + "\n"
             + MARKDOWN_CSS_HEADER
@@ -143,5 +160,13 @@ class CSSBackend(Backend):
             + render_container_queries(ir.container_queries)
             + render_supports_rules(ir.supports_rules)
             + render_page_rules(ir.page_rules)
+            # Bugfix (missing `prefers-reduced-motion` support): ordered
+            # last of all, after every other block above (including
+            # `site.keyframes(...)`/structural `@media`/`@container`
+            # rules), so nothing emitted earlier in the sheet can win
+            # back the motion this query suppresses for a visitor who
+            # has asked their OS to minimize it.
+            + "\n"
+            + REDUCED_MOTION_CSS
         )
         return {STYLESHEET_PATH: css}

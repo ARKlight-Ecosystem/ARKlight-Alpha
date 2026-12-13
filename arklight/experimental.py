@@ -39,6 +39,19 @@ class ExperimentalFeature:
     # registered here are, in fact, "we haven't built the real thing
     # yet" gaps -- see `heavy_reliance_nudge` below.
     upstream_candidate: bool = True
+    # Bugfix: `format_summary_block` used to print a hardcoded
+    # "Legacy API detected: {id}" heading above *every* feature's
+    # `legacy_note`, even the four (`script-extension`,
+    # `provider-integration`, `provider-scripts`, `fetch-json`) whose
+    # own `legacy_note` opens with "Not a legacy API -- ...". Those
+    # features are flagged because they're unvalidatable escape
+    # hatches, not because they're being kept around for backward
+    # compatibility -- the heading was simply wrong for them. This
+    # field lets each feature say which heading actually applies;
+    # `format_summary_block` reads it instead of hardcoding one.
+    # Defaults to `True` since most registered features *are* legacy
+    # (retained escape hatches), matching the common case.
+    is_legacy: bool = True
 
 
 FEATURES: dict[str, ExperimentalFeature] = {
@@ -182,6 +195,7 @@ FEATURES: dict[str, ExperimentalFeature] = {
             "validate the script's contents the way it validates its own "
             "generated runtime."
         ),
+        is_legacy=False,
     ),
     "provider-integration": ExperimentalFeature(
         id="provider-integration",
@@ -218,6 +232,7 @@ FEATURES: dict[str, ExperimentalFeature] = {
         # feature") would be the wrong advice to give someone who simply
         # uses a Provider, the same reasoning `css-media-queries` uses.
         upstream_candidate=False,
+        is_legacy=False,
     ),
     "provider-scripts": ExperimentalFeature(
         id="provider-scripts",
@@ -257,6 +272,7 @@ FEATURES: dict[str, ExperimentalFeature] = {
         # site compiler can own, not a sign ARKlight is missing a
         # built-in feature.
         upstream_candidate=False,
+        is_legacy=False,
     ),
     "fetch-json": ExperimentalFeature(
         id="fetch-json",
@@ -298,6 +314,7 @@ FEATURES: dict[str, ExperimentalFeature] = {
         # State(..., fetch=...)) rather than evidence of a permanent,
         # deliberate boundary.
         upstream_candidate=True,
+        is_legacy=False,
     ),
 }
 
@@ -339,7 +356,8 @@ def format_summary_block(feature_id: str) -> str:
     feature = FEATURES[feature_id]
     lines = ["\u26a0 Experimental API enabled", f"    Feature : {feature.id}"]
     lines.extend(f"    {line}" for line in feature.detail_lines)
-    lines.append(f"Legacy API detected: {feature.id}")
+    heading = f"Legacy API detected: {feature.id}" if feature.is_legacy else f"Experimental (non-legacy) API: {feature.id}"
+    lines.append(heading)
     lines.append(feature.legacy_note)
     return "\n".join(lines)
 
